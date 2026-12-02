@@ -23,16 +23,16 @@ module.exports = async (req, res) => {
       if (!P.SERVICE || !P.TOKEN) return json(res, 503, { code: 'not_ready' });
       const s = await P.settings(); if (!s.bot) return json(res, 503, { code: 'not_ready' });
       const plan = ['plus', 'pro', 'pack'].includes(b.plan) ? b.plan : null; if (!plan) return json(res, 400, { code: 'bad_plan' });
-      const period = plan === 'pack' ? null : b.period === 'y' ? 'y' : 'm', amount = P.PRICE[plan][period || 'm'];
-      const since = new Date(Date.now() - 864e5).toISOString();
-      let o = (await P.sb(`pay_orders?select=*&user_id=eq.${u.id}&plan=eq.${plan}${period ? `&period=eq.${period}` : '&period=is.null'}&status=in.(new,started,req_sent)&created_at=gte.${since}&order=created_at.desc&limit=1`))[0];
-      if (!o) {
-        for (let i = 0; i < 3 && !o; i++) {
-          try { o = (await P.sb('pay_orders', { method: 'POST', prefer: 'return=representation', body: { id: P.newCode(), user_id: u.id, email: u.email, lang: b.lang === 'en' ? 'en' : 'uk', plan, period, amount } }))[0]; } catch (e) { if (e.code === 'no_table') throw e; }
-        }
-      }
+      const o = await P.createOrder({ uid: u.id, email: u.email, plan, period: b.period, lang: b.lang });
       if (!o) return json(res, 500, { code: 'error' });
       return json(res, 200, { id: o.id, bot: s.bot, link: `https://t.me/${s.bot}?start=o_${o.id}`, hours: s.hours || 12, amount: o.amount });
+    }
+
+    /* site cabinet: a personal link that connects this account to the bot (subscription status, plans, renewals) */
+    if (b.mode === 'link') {
+      if (!P.TOKEN) return json(res, 503, { code: 'not_ready' });
+      const s = await P.settings(); if (!s.bot) return json(res, 503, { code: 'not_ready' });
+      return json(res, 200, { link: `https://t.me/${s.bot}?start=${P.linkParam(u.id)}`, bot: s.bot });
     }
 
     if (!(await isAdmin(token))) return json(res, 403, { code: 'admin_only' });
@@ -42,14 +42,13 @@ module.exports = async (req, res) => {
       const s = await P.settings(); let me = null, wh = null, table = true;
       if (P.TOKEN) { try { me = await P.tg('getMe'); } catch (e) { me = { error: e.message }; } try { wh = await P.tg('getWebhookInfo'); } catch (_) {} }
       try { await P.sb('pay_orders?select=id&limit=1'); } catch (e) { table = e.code !== 'no_table'; }
+      try { await P.sb('tg_links?select=chat&limit=1'); } catch (e) { table = false; }
       return json(res, 200, { token: !!P.TOKEN, service: !!P.SERVICE, resend: !!process.env.RESEND_API_KEY, table, me, webhook: wh ? { url: wh.url, ok: wh.url === WH, pending: wh.pending_update_count, error: wh.last_error_message || null } : null, adminCode: P.TOKEN ? P.ADMIN_CODE() : '', settings: { payLink: s.payLink, requisites: s.requisites, purpose: s.purpose, hours: s.hours, autoReq: s.autoReq !== false, admins: (s.admins || []).length, bot: s.bot } });
     }
     if (b.mode === 'setup') {
       const me = await P.tg('getMe');
       await P.tg('setWebhook', { url: WH, secret_token: P.WH_SECRET(), allowed_updates: ['message', 'callback_query'], drop_pending_updates: false });
-      await P.tg('setMyCommands', { commands: [{ command: 'start', description: 'Почати / Start' }] }).catch(() => {});
-      await P.tg('setMyDescription', { description: 'Оплата тарифів CODE — матриця долі й Таро з ШІ. Оформіть тариф на code-matrix.space, і бот проведе вас через оплату.' }).catch(() => {});
-      await P.tg('setMyShortDescription', { short_description: 'Оплата тарифів CODE · code-matrix.space' }).catch(() => {});
+      await P.profile();
       await P.saveSettings({ bot: me.username });
       return json(res, 200, { ok: true, bot: me.username });
     }

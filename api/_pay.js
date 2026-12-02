@@ -68,6 +68,59 @@ async function findUser(email, uid) {
   return a[0] || null;
 }
 
+/* the bot's public profile: name, «What can this bot do?», short description, command menu (Ukrainian + English) */
+const PROFILE = {
+  uk: { name: 'CODE — матриця долі', short: 'Тарифи й підписка CODE: оплата, термін дії, продовження. Матриця долі й Таро з ШІ · code-matrix.space',
+    desc: 'Офіційний бот CODE — сервісу матриці долі й Таро з ШІ ✦\n\nТут можна:\n• оформити й оплатити тариф Plus, Pro або Пакет\n• переглянути, до якого числа діє підписка\n• продовжити або підвищити тариф\n• написати в підтримку\n\nНатисніть «Почати» 👇',
+    cmds: [['menu', 'Головне меню'], ['sub', 'Моя підписка'], ['plans', 'Тарифи й ціни'], ['help', 'Підтримка']] },
+  en: { name: 'CODE — Destiny Matrix', short: 'CODE plans & subscription: payment, validity, renewal. Destiny Matrix & AI Tarot · code-matrix.space',
+    desc: 'The official CODE bot — Destiny Matrix and AI Tarot ✦\n\nHere you can:\n• order and pay for Plus, Pro or a Pack\n• see how long your subscription is valid\n• renew or upgrade your plan\n• contact support\n\nPress «Start» 👇',
+    cmds: [['menu', 'Main menu'], ['sub', 'My subscription'], ['plans', 'Plans & prices'], ['help', 'Support']] }
+};
+async function profile() {
+  for (const [lang, P] of Object.entries(PROFILE)) {
+    const lc = lang === 'uk' ? {} : { language_code: lang };
+    await tg('setMyName', Object.assign({ name: P.name }, lc)).catch(() => {});
+    await tg('setMyDescription', Object.assign({ description: P.desc }, lc)).catch(() => {});
+    await tg('setMyShortDescription', Object.assign({ short_description: P.short }, lc)).catch(() => {});
+    await tg('setMyCommands', Object.assign({ commands: P.cmds.map(([command, description]) => ({ command, description })) }, lc)).catch(() => {});
+  }
+  await tg('setChatMenuButton', { menu_button: { type: 'commands' } }).catch(() => {});
+}
+
+/* days of a new plan that the unused part of the current one is worth */
+const dayPrice = (plan, per) => ((PRICE[plan] || {})[per === 'y' ? 'y' : 'm'] || 0) / (per === 'y' ? 365 : 30);
+function creditDays(cur, plan, per) {
+  if (!cur || !cur.paid_until) return 0;
+  const left = Math.max(0, (new Date(cur.paid_until) - Date.now()) / 864e5), np = dayPrice(plan, per);
+  return np ? Math.floor(left * dayPrice(cur.plan, cur.period) / np) : 0;
+}
+const isActive = s => !!(s && (s.plan === 'plus' || s.plan === 'pro') && s.paid_until && new Date(s.paid_until) > new Date());
+
+/* Telegram chat ↔ CODE account (tg_links): set when the person opens the bot from the cabinet or after a paid order */
+async function linkChat(chat, uid) { try { await sb('tg_links?on_conflict=chat', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { chat, user_id: uid, updated_at: new Date().toISOString() } }); return true; } catch (_) { return false; } }
+async function chatUser(chat) {
+  let l; try { l = (await sb(`tg_links?select=user_id&chat=eq.${chat}`))[0]; } catch (_) { l = null; }
+  if (!l) return null;
+  const u = (await sb(`user_data?select=id,email,profile&id=eq.${l.user_id}`))[0]; if (!u) return null;
+  u.sub = (await sb(`subscriptions?select=*&user_id=eq.${u.id}`))[0] || null;
+  return u;
+}
+const linkSig = uid => hm('link:' + uid).slice(0, 10);
+const linkParam = uid => `l_${uid}_${linkSig(uid)}`;
+/* a new order (or the same unpaid one from the last day) */
+async function createOrder({ uid, email, plan, period, lang, chat }) {
+  period = plan === 'pack' ? null : period === 'y' ? 'y' : 'm';
+  const amount = PRICE[plan][period || 'm'], since = new Date(Date.now() - 864e5).toISOString();
+  const who = uid ? `user_id=eq.${uid}` : chat ? `tg_chat=eq.${chat}` : null;
+  if (who) { const ex = (await sb(`pay_orders?select=*&${who}&plan=eq.${plan}${period ? `&period=eq.${period}` : '&period=is.null'}&status=in.(new,started,req_sent,need_email)&created_at=gte.${since}&order=created_at.desc&limit=1`))[0]; if (ex) return ex; }
+  for (let i = 0; i < 3; i++) {
+    try { return (await sb('pay_orders', { method: 'POST', prefer: 'return=representation', body: { id: newCode(), user_id: uid || null, email: email || null, lang: lang === 'en' ? 'en' : 'uk', plan, period, amount, tg_chat: chat || null, status: chat ? 'started' : 'new' } }))[0]; }
+    catch (e) { if (e.code === 'no_table') throw e; }
+  }
+  throw new Error('order_failed');
+}
+
 /* writes the subscription (or adds the pack) for an order, records the payment and notifies the person */
 async function activate(o, by) {
   if (o.status === 'done') return { already: true, order: o };
@@ -81,13 +134,17 @@ async function activate(o, by) {
     if (!cur) Object.assign(row, { plan: 'free', period: 'm' });
   } else {
     const active = cur && (cur.plan === 'plus' || cur.plan === 'pro') && cur.paid_until && new Date(cur.paid_until) > now;
-    const base = active ? new Date(cur.paid_until) : now, until = new Date(base);
+    /* same plan: extend from the current end date; another plan (upgrade Plus → Pro): starts today, the unused days of the old plan are converted by price */
+    const same = active && cur.plan === o.plan;
+    const base = same ? new Date(cur.paid_until) : now, until = new Date(base);
     if (o.period === 'y') until.setFullYear(until.getFullYear() + 1); else until.setDate(until.getDate() + 30);
+    if (active && !same) until.setDate(until.getDate() + creditDays(cur, o.plan, o.period));
     until.setUTCHours(20, 59, 0, 0); // end of that day in Kyiv
     row = { user_id: u.id, email: u.email, plan: o.plan, period: o.period === 'y' ? 'y' : 'm', paid_until: until.toISOString(), auto_renew: false, updated_at: now.toISOString(), started_at: active && cur.started_at ? cur.started_at : now.toISOString() };
   }
   await sb('subscriptions?on_conflict=user_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: row });
   await sb('payments', { method: 'POST', prefer: 'return=minimal', body: { user_id: u.id, email: u.email, amount: o.amount, kind: o.plan === 'pack' ? 'pack' : 'payment', plan: o.plan === 'pack' ? null : o.plan, period: o.plan === 'pack' ? null : row.period, provider: 'telegram', provider_ref: o.id, note: by ? 'підключено: ' + by : null } });
+  if (o.tg_chat) await linkChat(o.tg_chat, u.id);
   const done = await updOrder(o.id, { status: 'done', user_id: u.id, email: u.email, paid_until: row.paid_until || null });
   try { await sb('admin_log', { method: 'POST', prefer: 'return=minimal', body: { admin_email: by || 'telegram', action: 'підписка підключена (заявка ' + o.id + ')', target_user: u.id, target_email: u.email, details: { plan: o.plan, period: o.period, amount: o.amount, until: row.paid_until || null } } }); } catch (_) {}
   const n = await notify({ user_id: u.id, email: u.email, name: (u.profile && u.profile.name) || '', plan: o.plan, period: row.period, paid_until: row.paid_until, amount: o.amount, order: done || o, packs: row.packs, pack_reports: row.pack_reports });
@@ -129,7 +186,8 @@ async function notify(x) {
 function T(lang) {
   const en = lang === 'en';
   return en ? {
-    hello: o => `Hi! This is the CODE payment bot ✦\n\nYour order: <b>${orderLine(o, 'en')}</b>\nAccount: <b>${esc(o.email || '—')}</b>`,
+    hello: o => `Hi! This is CODE ✦\n\nYour order: <b>${orderLine(o, 'en')}</b>\nAccount: <b>${o.email ? esc(o.email) : 'you’ll enter it after paying'}</b>`,
+    gotReceipt: 'Receipt received 👍',
     req: (o, s) => `💳 <b>Payment</b>\n\nAmount: <b>${o.amount} UAH</b>\n${payUrl(o, s) ? 'Press «Pay» below — a secure monobank page opens with the amount already filled in. You can pay with any bank card, Apple Pay or Google Pay.' : ''}${s.requisites ? `\n\n${payUrl(o, s) ? 'Or by bank details:' : 'Payment details:'}\n${esc(s.requisites)}` : ''}${!payUrl(o, s) && !s.requisites ? 'The administrator will send the payment details here shortly.' : ''}\n\nIn the payment comment please write: <code>${esc((s.purpose || '').replace('{code}', '#' + o.id))}</code>\n\nAfter paying, <b>send a screenshot or PDF of the receipt here</b>.`,
     pay: o => `💳 Pay ${o.amount} UAH`,
     reqWait: `We have received your order. The payment details will arrive in this chat shortly.`,
@@ -146,7 +204,8 @@ function T(lang) {
     rejected: o => `Unfortunately we couldn’t confirm the payment for order #${o.id}. Please reply here with details or write to code.matrix.support@gmail.com — we will sort it out.`,
     relayed: `Message sent to the administrator. The reply will come here.`
   } : {
-    hello: o => `Вітаємо! Це бот оплати CODE ✦\n\nВаша заявка: <b>${orderLine(o, 'uk')}</b>\nКабінет: <b>${esc(o.email || '—')}</b>`,
+    hello: o => `Вітаємо! Це CODE ✦\n\nВаша заявка: <b>${orderLine(o, 'uk')}</b>\nКабінет: <b>${o.email ? esc(o.email) : 'вкажете після оплати'}</b>`,
+    gotReceipt: 'Квитанцію отримано 👍',
     req: (o, s) => `💳 <b>Оплата</b>\n\nСума: <b>${o.amount} грн</b>\n${payUrl(o, s) ? 'Натисніть «Оплатити» нижче — відкриється захищена сторінка monobank, сума вже підставлена. Можна платити карткою будь-якого банку, Apple Pay або Google Pay.' : ''}${s.requisites ? `\n\n${payUrl(o, s) ? 'Або за реквізитами:' : 'Реквізити:'}\n${esc(s.requisites)}` : ''}${!payUrl(o, s) && !s.requisites ? 'Адміністратор надішле реквізити сюди найближчим часом.' : ''}\n\nУ коментарі до платежу напишіть, будь ласка: <code>${esc((s.purpose || '').replace('{code}', '#' + o.id))}</code>\n\nПісля оплати <b>надішліть сюди скріншот або PDF квитанції</b>.`,
     pay: o => `💳 Оплатити ${o.amount} грн`,
     reqWait: `Заявку отримано. Реквізити для оплати прийдуть у цей чат найближчим часом.`,
@@ -165,4 +224,4 @@ function T(lang) {
   };
 }
 
-module.exports = { payUrl, SB_URL, SB_KEY, SERVICE, TOKEN, ORIGIN, PRICE, PLAN_N, OPEN, sb, tg, say, esc, settings, saveSettings, WH_SECRET, ADMIN_CODE, newCode, getOrder, updOrder, openOrderForChat, orderLine, planName, fmtDate, findUser, activate, notify, T };
+module.exports = { profile, creditDays, isActive, linkChat, chatUser, linkSig, linkParam, createOrder, payUrl, SB_URL, SB_KEY, SERVICE, TOKEN, ORIGIN, PRICE, PLAN_N, OPEN, sb, tg, say, esc, settings, saveSettings, WH_SECRET, ADMIN_CODE, newCode, getOrder, updOrder, openOrderForChat, orderLine, planName, fmtDate, findUser, activate, notify, T };

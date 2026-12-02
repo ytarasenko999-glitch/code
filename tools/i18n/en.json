@@ -5229,5 +5229,8 @@
  "номер заявки": "order number",
  "Увійдіть у кабінет ще раз — і спробуйте оформити тариф.": "Sign in to your account again and try ordering the plan.",
  "Оплата через Telegram-бот налаштовується. Напишіть нам на пошту нижче — підключимо тариф вручну.": "Payment through the Telegram bot is being set up. Write to us at the email below and we will activate your plan manually.",
- "Не вдалося створити заявку. Оновіть сторінку й спробуйте ще раз або напишіть нам на пошту нижче.": "Couldn’t create the order. Refresh the page and try again, or write to us at the email below."
+ "Не вдалося створити заявку. Оновіть сторінку й спробуйте ще раз або напишіть нам на пошту нижче.": "Couldn’t create the order. Refresh the page and try again, or write to us at the email below.",
+ "Telegram-бот CODE": "CODE Telegram bot",
+ "Термін підписки, продовження, підвищення тарифу й сповіщення — у Telegram. Підключіть кабінет одним натисканням.": "Subscription term, renewal, upgrades and notifications — in Telegram. Link your account in one tap.",
+ "Підключити Telegram": "Connect Telegram"
 }

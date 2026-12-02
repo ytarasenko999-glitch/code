@@ -3925,6 +3925,10 @@ async function fillBalance(){
   try{ const b=await window.codeBalance(); if(el.isConnected) el.innerHTML=balHTML(b); }
   catch(e){ if(!el.isConnected) return; const c=e&&e.message||''; el.innerHTML=`<p class="muted">${_t(c==='setup'?"Лічильник запитів ще підключається — залишок з’явиться тут найближчим часом.":c==='login'?"Увійдіть знову, щоб побачити залишок.":"Не вдалося отримати залишок. Оновіть сторінку трохи згодом.")} <span class="bal-code">[${esc(c||'error')}]</span></p>`; }
 }
+async function fillTgLink(){
+  const b=document.getElementById('subTgB'); if(!b||typeof window.codeTgLink!=='function') return;
+  try{ const r=await window.codeTgLink(); const a=document.getElementById('subTg'); if(a&&r&&r.link){ a.href=r.link; b.hidden=false; } }catch(_){}
+}
 function subPane(){
   const sb=USER&&USER.sub, active=sb&&(sb.plan==='plus'||sb.plan==='pro')&&sb.paid_until&&new Date(sb.paid_until)>new Date();
   const cur=PLANS.find(x=>x.id===(active?sb.plan:'free')), dt=active?new Date(sb.paid_until).toLocaleDateString(LOC(),{day:'numeric',month:'long',year:'numeric'}):'';
@@ -3938,6 +3942,7 @@ function subPane(){
     ${window.CODE_SB&&USER?(setTimeout(fillBalance,0),'<div class="sub-bal" id="subBal"><div class="bal-g"><div class="bal-skel"></div><div class="bal-skel"></div><div class="bal-skel"></div></div></div>'):''}</div>${window.CODE_SB&&USER?`<p class="sub-dnote">${_t("Розпізнавання фото — без витрати запитів, до 20 фото на день.")}</p>`:''}
     ${limHTML(cur).replace('class="pl-lim"','class="sub-f pl-lim"')}
     <div class="sub-blk"><div class="sub-row"><div><b>${_t("Автопродовження")}</b><small>${active?(sb.auto_renew?_f("Увімкнене: {0} доступ продовжиться автоматично. Вимкнути можна будь-коли.",[dt]):_f("Вимкнене: після {0} доступ повернеться до безкоштовного тарифу, нічого не спишеться.",[dt])):_t("Вимкнене. З’явиться, коли ви оформите Plus або Pro, — і лише якщо ви самі його увімкнете.")}</small></div><label class="sw"><input type="checkbox" id="subAuto" aria-label="${_t("Автопродовження")}"${active&&sb.auto_renew?' checked':''}><i></i></label></div></div>
+    ${window.CODE_SB&&USER?(setTimeout(fillTgLink,0),`<div class="sub-blk sub-tg" id="subTgB" hidden><div class="sub-row"><div><b>${_t("Telegram-бот CODE")}</b><small>${_t("Термін підписки, продовження, підвищення тарифу й сповіщення — у Telegram. Підключіть кабінет одним натисканням.")}</small></div><a class="btn ghost sm" id="subTg" href="#" target="_blank" rel="noopener">${_t("Підключити Telegram")}</a></div></div>`):''}
     <div class="sub-blk"><b>${_t("Історія оплат")}</b><p class="muted">${_t("Оплат ще не було.")}</p></div>
     <p class="muted sub-note">${_t("Оплата разова: доступ діє місяць або рік і нічого не списується без вашої згоди. Питання щодо оплат —")} <a class="mail-l" href="mailto:code.matrix.support@gmail.com?subject=CODE%20оплата" target="_blank" rel="noopener">code.matrix.support@gmail.com</a></p>`;
 }
@@ -6433,6 +6438,7 @@ new MutationObserver(()=>{ const h=document.querySelector('.sso [data-sso="Googl
 const aiToken=async()=>{ await ready; if(!sb) return null; const {data}=await sb.auth.getSession(); return data&&data.session?data.session.access_token:null; };
 const aiErr=(code,text)=>Object.assign(new Error(code),{code,text});
 window.codeSetAutoRenew=async on=>{ await ready; if(!sb) throw new Error('offline'); const {data,error}=await sb.rpc('set_auto_renew',{turn_on:!!on}); if(error) throw new Error(error.message||'error'); return data; };
+window.codeTgLink=async()=>{ const tok=await aiToken(); if(!tok) throw new Error('login'); const r=await fetch('/api/pay',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tok},body:JSON.stringify({mode:'link'})}); if(!r.ok) throw new Error('http_'+r.status); return r.json(); };
 window.codeOrder=async(plan,period)=>{ const tok=await aiToken(); if(!tok) throw new Error('login'); const r=await fetch('/api/pay',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tok},body:JSON.stringify({mode:'order',plan,period,lang:LANG==='en'?'en':'uk'})}); let j={}; try{ j=await r.json(); }catch(_){} if(!r.ok) throw new Error(j.code||('http_'+r.status)); return j; };
 window.codeBalance=async()=>{ const tok=await aiToken(); if(!tok) throw new Error('login'); const r=await fetch('/api/tarot',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tok},body:JSON.stringify({mode:'balance'})}); if(!r.ok){ let c=''; try{ c=(await r.json()).code||''; }catch(_){} throw new Error(c||('http_'+r.status)); } return r.json(); };
 async function aiCall(payload,signal){
