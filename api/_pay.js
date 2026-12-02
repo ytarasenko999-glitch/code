@@ -144,7 +144,7 @@ async function tgReminders() {
     const txt = kind === 'tg_expiring'
       ? (en ? `⏳ <b>Your ${name} plan ends in 3 days</b> — on ${date}.
 
-Would you like to renew it? The new period will start right after the current one, nothing is lost. If you don’t renew, access simply returns to the free plan — nothing is charged automatically.` : `⏳ <b>Ваш тариф ${name} закінчується через 3 дні</b> — ${date}.
+Would you like to renew it? The new period will start right after the current one, nothing is lost. If you don’t renew, access simply returns to the free plan — nothing is charged automatically.` : `⏳ <b>Ваш тариф ${name} закінчується через 3 дні</b> — ${date}
 
 Бажаєте продовжити підписку? Новий період почнеться одразу після поточного, нічого не згорить. Якщо не продовжувати — доступ просто повернеться до безкоштовного тарифу, автоматично нічого не спишеться.`)
       : (en ? `🔔 <b>Your ${name} plan has ended</b> (${date}).
