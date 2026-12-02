@@ -3845,17 +3845,42 @@ function plansHTML(){
 }
 function checkoutHTML(id){
   const p=PLANS.find(x=>x.id===id), yr=PLAN_PER==='y'&&p.y, price=p.id==='pack'?p.m:yr?p.y:p.m;
-  const until=new Date(); if(p.id!=='pack'){ if(yr) until.setFullYear(until.getFullYear()+1); else until.setDate(until.getDate()+30); }
-  const dt=until.toLocaleDateString(LOC(),{day:'numeric',month:'long',year:'numeric'});
+  const em=USER&&USER.email?esc(USER.email):'';
+  const term=p.id==='pack'?_t("10 запитів до ШІ + 1 розбір матриці, без терміну дії"):yr?_t("12 місяців від дня підключення"):_t("30 днів від дня підключення");
+  const step=(n,h,t)=>`<li class="co-st"><span class="co-n">${n}</span><div><b>${h}</b><p>${t}</p></div></li>`;
   return `<div class="tf-h"><div><p class="pk">${_t("[ Оформлення ]")}</p><h3 id="tfT">${_t(p.n)}${p.id==='pack'?'':yr?_t(" · рік"):_t(" · місяць")}</h3></div></div>
-    <div class="co">
+    <div class="co" data-co="${id}">
       <div class="co-row"><span>${_t("До сплати")}</span><b>${uah(price)}</b></div>
-      ${p.id==='pack'?`<div class="co-row"><span>${_t("Що отримаєте")}</span><b>${_t("10 запитів до ШІ + 1 розбір матриці, без терміну дії")}</b></div>`:`<div class="co-row"><span>${_t("Доступ діятиме до")}</span><b>${dt}</b></div>`}
-      ${p.id==='pack'?'':`<label class="agree co-auto"><input type="checkbox" id="coAuto"><span class="box" aria-hidden="true"></span><span>${yr?_t("Автоматично продовжувати щороку"):_t("Автоматично продовжувати щомісяця")}</span></label>
-      <p class="co-hint" id="coHint">${_f("Без автопродовження: після {0} доступ просто повернеться до безкоштовного тарифу, нічого не спишеться. За 3 дні ми нагадаємо.",[dt])}</p>`}
-      <p class="co-legal">${_t("Натискаючи «Оплатити», ви погоджуєтеся з <a href=\"/terms.html\" target=\"_blank\" rel=\"noopener\">умовами</a>. Оплата карткою через захищений платіжний сервіс.")}</p>
-      <div class="co-acts"><button class="btn ghost sm" type="button" data-tf="back">${_t("Назад")}</button><button class="btn go sm" type="button" data-pay="${id}">${_f("Оплатити {0}",[uah(price)])}</button></div>
+      <div class="co-row"><span>${p.id==='pack'?_t("Що отримаєте"):_t("Доступ діятиме")}</span><b>${term}</b></div>
+      ${em?`<div class="co-row"><span>${_t("Кабінет")}</span><b class="co-em">${em}</b></div>`:''}
+      <p class="co-k">${_t("Як проходить оплата")}</p>
+      <ol class="co-steps">
+        ${step(1,_t("Надішліть заявку в Telegram-бот"),_t("Натисніть кнопку нижче — відкриється бот CODE з уже заповненою заявкою. Натисніть «Start» («Почати»), і бот одразу надішле реквізити та суму до сплати."))}
+        ${step(2,_t("Оплатіть і надішліть квитанцію"),_f("Оплатіть за реквізитами, надішліть у бот скріншот або PDF квитанції і підтвердіть email кабінету{0}.",[em?` <b>${em}</b>`:'']))}
+        ${step(3,_t("Отримайте підтвердження"),`<span class="co-hrs">${_f("Протягом {0} годин",[12])}</span> ${_t("(зазвичай швидше) ми перевіримо оплату й підключимо тариф. Сповіщення прийде в Telegram і на email — з датою, до якої діє підписка.")}`)}
+      </ol>
+      <p class="co-legal">${_t("Оплата разова, без автоматичних списань. Продовжити можна так само — через бота. Оформлюючи тариф, ви погоджуєтеся з <a href=\"/terms.html\" target=\"_blank\" rel=\"noopener\">умовами</a>.")}</p>
+      <p class="co-msg" id="coMsg" hidden></p>
+      <div class="co-acts"><button class="btn ghost sm" type="button" data-tf="back">${_t("Назад")}</button><a class="btn go sm co-tg is-wait" id="coTg" href="#" target="_blank" rel="noopener" aria-disabled="true"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13 1.4 11.5c-1-.3-1-1 .2-1.5L20.5 2.8c.9-.3 1.6.2 1.4 1.5z"/></svg><span>${_t("Готуємо заявку…")}</span></a></div>
+      <p class="co-help">${_t("Немає Telegram або щось не працює? Напишіть на")} <a class="mail-l" href="mailto:code.matrix.support@gmail.com?subject=CODE%20оплата" target="_blank" rel="noopener">code.matrix.support@gmail.com</a><span class="co-id"></span></p>
     </div>`;
+}
+/* the order is created as soon as the checkout opens, so the Telegram button is a real link (no pop-up blocking) */
+async function coPrepare(box,id){
+  const co=box.querySelector('[data-co]'); if(!co) return;
+  const a=box.querySelector('#coTg'), msg=box.querySelector('#coMsg'), p=PLANS.find(x=>x.id===id), per=PLAN_PER==='y'&&p.y?'y':'m';
+  try{
+    if(typeof window.codeOrder!=='function') throw new Error('not_ready');
+    const r=await window.codeOrder(id,per);
+    if(!a.isConnected) return;
+    a.href=r.link; a.classList.remove('is-wait'); a.removeAttribute('aria-disabled'); a.querySelector('span').textContent=_t("Перейти в Telegram-бот");
+    const h=box.querySelector('.co-hrs'); if(h&&r.hours) h.textContent=_f("Протягом {0} годин",[r.hours]);
+    const ci=box.querySelector('.co-id'); if(ci) ci.innerHTML=` · ${_t("номер заявки")} <b>#${esc(r.id)}</b>`;
+  }catch(e){
+    if(!a.isConnected) return; const c=e&&e.message||'';
+    a.querySelector('span').textContent=_t("Перейти в Telegram-бот");
+    msg.hidden=false; msg.textContent=c==='login'?_t("Увійдіть у кабінет ще раз — і спробуйте оформити тариф."):c==='not_ready'?_t("Оплата через Telegram-бот налаштовується. Напишіть нам на пошту нижче — підключимо тариф вручну."):_t("Не вдалося створити заявку. Оновіть сторінку й спробуйте ще раз або напишіть нам на пошту нижче.");
+  }
 }
 function openPlans(start){
   const d=document.createElement('div'); d.className='tf-ov'; d.setAttribute('role','dialog'); d.setAttribute('aria-modal','true'); d.setAttribute('aria-labelledby','tfT');
@@ -3863,6 +3888,7 @@ function openPlans(start){
   const inn=d.querySelector('.tf-in'), show=h=>{ inn.innerHTML=h; inn.scrollTop=0; const bx=d.querySelector('.tf-box'); bx.scrollTop=0; bx.classList.toggle('narrow',h.indexOf('class="co"')>-1); };
   show(start?checkoutHTML(start):plansHTML());
   document.body.appendChild(d); document.documentElement.classList.add('mdl-on'); requestAnimationFrame(()=>d.classList.add('in'));
+  if(start) coPrepare(d,start);
   const prev=document.activeElement;
   const close=()=>{ d.classList.remove('in'); document.documentElement.classList.remove('mdl-on'); setTimeout(()=>d.remove(),240); document.removeEventListener('keydown',key,true); if(prev&&prev.focus&&prev.isConnected) prev.focus({preventScroll:true}); };
   const key=e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopImmediatePropagation(); close(); } };
@@ -3872,9 +3898,9 @@ function openPlans(start){
   d.addEventListener('click',e=>{
     if(e.target.closest('[data-tf=x]')||e.target.classList.contains('tf-bg')){ close(); return; }
     const per=e.target.closest('[data-per]'); if(per){ PLAN_PER=per.dataset.per; show(plansHTML()); return; }
-    const buy=e.target.closest('[data-buy]'); if(buy){ if(!USER){ close(); toast(_t("Увійдіть або зареєструйтеся, щоб оформити тариф.")); AUTH_MODE='register'; showHome('cab'); return; } show(checkoutHTML(buy.dataset.buy)); return; }
+    const buy=e.target.closest('[data-buy]'); if(buy){ if(!USER){ close(); toast(_t("Увійдіть або зареєструйтеся, щоб оформити тариф.")); AUTH_MODE='register'; showHome('cab'); return; } show(checkoutHTML(buy.dataset.buy)); coPrepare(d,buy.dataset.buy); return; }
     if(e.target.closest('[data-tf=back]')){ show(plansHTML()); return; }
-    if(e.target.closest('[data-pay]')){ toast(_t("Оплата з’явиться найближчим часом — ми повідомимо вас листом.")); close(); }
+    const tgA=e.target.closest('#coTg'); if(tgA&&tgA.classList.contains('is-wait')){ e.preventDefault(); return; }
   });
 }
 /* «Ваш залишок» in the cabinet: counted by the server with the same rules as the limits */
@@ -6407,6 +6433,7 @@ new MutationObserver(()=>{ const h=document.querySelector('.sso [data-sso="Googl
 const aiToken=async()=>{ await ready; if(!sb) return null; const {data}=await sb.auth.getSession(); return data&&data.session?data.session.access_token:null; };
 const aiErr=(code,text)=>Object.assign(new Error(code),{code,text});
 window.codeSetAutoRenew=async on=>{ await ready; if(!sb) throw new Error('offline'); const {data,error}=await sb.rpc('set_auto_renew',{turn_on:!!on}); if(error) throw new Error(error.message||'error'); return data; };
+window.codeOrder=async(plan,period)=>{ const tok=await aiToken(); if(!tok) throw new Error('login'); const r=await fetch('/api/pay',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tok},body:JSON.stringify({mode:'order',plan,period,lang:LANG==='en'?'en':'uk'})}); let j={}; try{ j=await r.json(); }catch(_){} if(!r.ok) throw new Error(j.code||('http_'+r.status)); return j; };
 window.codeBalance=async()=>{ const tok=await aiToken(); if(!tok) throw new Error('login'); const r=await fetch('/api/tarot',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tok},body:JSON.stringify({mode:'balance'})}); if(!r.ok){ let c=''; try{ c=(await r.json()).code||''; }catch(_){} throw new Error(c||('http_'+r.status)); } return r.json(); };
 async function aiCall(payload,signal){
   const tok=await aiToken(); if(!tok) throw aiErr('login');

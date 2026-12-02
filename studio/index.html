@@ -118,6 +118,9 @@ main{min-width:0;display:flex;flex-direction:column;gap:18px}
 .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 16px}
 .tools input[type=search]{flex:1 1 240px;height:42px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:none}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
+.ps-h{display:flex;align-items:center;justify-content:space-between;gap:10px}.ps-h h3 a{color:var(--accent);text-decoration:none}
+.ps-l{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}.ps-i{display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start}.ps-i>span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:var(--surface-2)}.ps-i.ok>span{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.ps-i b{display:block;font-size:14px}.ps-i small{display:block;color:var(--muted);font-size:12.5px;line-height:1.5;margin-top:2px}.ps-i code{font-size:12px}.ps-code{padding:2px 6px;border-radius:6px;background:var(--surface-2)}
+.ps-a{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.navb em.hot{background:var(--accent);color:#fff}
 .chip{height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:none;cursor:pointer;font-size:13px}
 .chip.on{background:var(--accent-soft);border-color:var(--accent)}
 .tw{overflow:auto;padding:4px 8px 8px}
@@ -132,6 +135,7 @@ td small{display:block;color:var(--muted);font-size:12px}
 .badge.pro{background:linear-gradient(120deg,var(--accent),var(--accent-2));color:#fff}
 .badge.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
 .badge.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.badge.hot{color:#fff;background:var(--accent)}
 .badge.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
 .empty{padding:30px;text-align:center;color:var(--muted)}
 .adm-p{padding:20px 22px;margin-bottom:14px}.adm-t{margin:0 0 14px;color:var(--muted);font-size:13.5px;line-height:1.55;max-width:70ch}
@@ -314,6 +318,7 @@ label.btn{cursor:pointer}
     <button class="navb" data-v="partners">Партнери<em id="cPt"></em></button>
     <button class="navb" data-v="users">Користувачі<em id="cU"></em></button>
     <button class="navb" data-v="subs">Підписки<em id="cS"></em></button>
+    <button class="navb" data-v="orders">Заявки · Telegram<em id="cO"></em></button>
     <button class="navb" data-v="pays">Оплати<em id="cP"></em></button>
     <button class="navb" data-v="ai">ШІ-запити</button>
     <button class="navb" data-v="bal">Баланс ШІ<em id="cB"></em></button>
@@ -385,7 +390,7 @@ async function boot(){
 /* ---------- data ---------- */
 async function load(){
   const since=new Date(Date.now()-60*864e5).toISOString();
-  const [u,s,p,a,l,ad0,tp,po,dc,pt]=await Promise.all([
+  const [u,s,p,a,l,ad0,tp,po,dc,pt,ord]=await Promise.all([
     SB.from('user_data').select('id,email,profile,created_at,updated_at,favs,tarot,promo').order('created_at',{ascending:false}).limit(5000),
     SB.from('subscriptions').select('*').limit(5000),
     SB.from('payments').select('*').order('created_at',{ascending:false}).limit(2000),
@@ -395,8 +400,10 @@ async function load(){
     SB.from('admin_settings').select('value').eq('key','topups').maybeSingle(),
     SB.from('posts').select('*').order('published_at',{ascending:false,nullsFirst:true}).limit(1000),
     SB.from('admin_settings').select('value').eq('key','docs').maybeSingle(),
-    SB.from('partners').select('*').order('created_at',{ascending:true})
+    SB.from('partners').select('*').order('created_at',{ascending:true}),
+    SB.from('pay_orders').select('*').order('created_at',{ascending:false}).limit(1000)
   ]);
+  D.orders=ord&&ord.data||[]; D.ordersErr=ord&&ord.error&&ord.error.message; { const el=$('#cO'); if(el){ const n=D.orders.filter(o=>o.status==='review'||o.status==='receipt').length; el.textContent=n||''; el.classList.toggle('hot',n>0); } }
   D.partners=pt&&pt.data||[]; D.partnersErr=pt&&pt.error&&pt.error.message; { const el=$('#cPt'); if(el) el.textContent=D.partners.length||''; }
   const err=[u,s,p,a,l].find(x=>x.error); if(err) toast('Помилка завантаження: '+err.error.message);
   D.users=(u.data||[]).map(x=>({...x,saved:(x.favs||[]).length,readings:(x.tarot||[]).length,favs:undefined,tarot:undefined}));
@@ -421,8 +428,8 @@ async function logA(action,target,details){ await SB.from('admin_log').insert({a
 
 /* ---------- views ---------- */
 function go(v){ VIEW=v; document.querySelectorAll('.navb').forEach(b=>b.classList.toggle('on',b.dataset.v===v)); const m=$('#main');
-  m.innerHTML=v==='users'?vUsers():v==='subs'?vSubs():v==='pays'?vPays():v==='ai'?vAI():v==='log'?vLog():v==='admins'?vAdmins():v==='bal'?vBal():v==='blog'?vBlog():v==='post'?vPost():v==='docs'?vDocs():v==='mail'?vMail():v==='an'?vAn():v==='partners'?vPartners():v==='set'?vSet():v==='seo'?vSeo():vOverview(); bindView(); }
-document.querySelectorAll('.navb').forEach(b=>b.onclick=async()=>{ if(b.dataset.v==='blog'){ EDIT=null; if(!DRAFTS) loadDrafts(); } if(b.dataset.v==='mail'){ MAIL=null; await loadMail(); } if(b.dataset.v==='an') await loadAn(); if(b.dataset.v==='set') await loadSet(); if(b.dataset.v==='bal'&&!COST) loadCost(); if(b.dataset.v==='seo'&&!SEO.def) await loadSeo(); go(b.dataset.v); });
+  m.innerHTML=v==='users'?vUsers():v==='subs'?vSubs():v==='pays'?vPays():v==='ai'?vAI():v==='log'?vLog():v==='admins'?vAdmins():v==='bal'?vBal():v==='blog'?vBlog():v==='post'?vPost():v==='docs'?vDocs():v==='mail'?vMail():v==='an'?vAn():v==='partners'?vPartners():v==='set'?vSet():v==='seo'?vSeo():v==='orders'?vOrders():vOverview(); bindView(); }
+document.querySelectorAll('.navb').forEach(b=>b.onclick=async()=>{ if(b.dataset.v==='blog'){ EDIT=null; if(!DRAFTS) loadDrafts(); } if(b.dataset.v==='mail'){ MAIL=null; await loadMail(); } if(b.dataset.v==='an') await loadAn(); if(b.dataset.v==='set') await loadSet(); if(b.dataset.v==='bal'&&!COST) loadCost(); if(b.dataset.v==='seo'&&!SEO.def) await loadSeo(); if(b.dataset.v==='orders') loadPay(); go(b.dataset.v); });
 const head=(t,acts='')=>`<div class="top"><div><p class="pk">[ адмінпанель ]</p><h2>${t}</h2></div><div class="acts">${acts}<button class="btn ghost sm" data-act="reload">Оновити</button></div></div>`;
 
 const zapyt=n=>{ const a=n%10,b=n%100; return n+' '+(a===1&&b!==11?'запит':a>=2&&a<=4&&(b<12||b>14)?'запити':'запитів'); };
@@ -918,6 +925,73 @@ function bindPartners(){
     await logA('видалено партнера',null,x&&{name:x.name,code:x.code}); PT_EDIT=null; await load(); go('partners'); toast('Партнера видалено.'); };
 }
 
+/* ---------- orders: manual payments through the Telegram bot (api/pay.js, api/_tg.js) ---------- */
+let PAY={st:null,err:null,busy:false}, ORDF='wait';
+const payApi=async body=>{ const r=await fetch('/api/pay',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+await tok()},body:JSON.stringify(body)}); if(body.mode==='file'){ if(!r.ok) throw new Error('Файл недоступний'); return r.blob(); } let j={}; try{ j=await r.json(); }catch(_){} if(!r.ok) throw Object.assign(new Error(j.detail||j.code||('HTTP '+r.status)),{code:j.code}); return j; };
+async function loadPay(){ PAY.busy=true; try{ PAY.st=await payApi({mode:'status'}); PAY.err=null; }catch(e){ PAY.err=e.message; } PAY.busy=false; if(VIEW==='orders') go('orders'); }
+const OST={new:['не відкрили бота',''],started:['відкрили бота',''],req_sent:['чекаємо оплату','warn'],need_email:['уточнюємо email','warn'],receipt:['квитанція · email?','warn'],review:['перевірити оплату','hot'],done:['підключено','ok'],rejected:['відхилено','bad'],cancelled:['скасовано','']};
+const OF={wait:o=>o.status==='review'||o.status==='receipt',prog:o=>['started','req_sent','need_email'].includes(o.status),new:o=>o.status==='new',done:o=>o.status==='done',closed:o=>o.status==='rejected'||o.status==='cancelled',all:()=>true};
+const planLbl=o=>(o.plan==='pack'?'Пакет':o.plan==='pro'?'Pro':'Plus')+(o.plan==='pack'?'':o.period==='y'?' · рік':' · місяць');
+function payStatusHTML(){
+  const S=PAY.st;
+  if(PAY.err) return `<div class="panel bal-warn bad">Не вдалося перевірити бота: ${esc(PAY.err)}</div>`;
+  if(!S) return `<div class="panel card"><p class="bal-n">${PAY.busy?'Перевіряю бота…':'Стан бота ще не перевірено.'}</p></div>`;
+  const ok=(c,t,h)=>`<li class="ps-i ${c?'ok':'no'}"><span>${c?'✓':'•'}</span><div><b>${t}</b>${h?`<small>${h}</small>`:''}</div></li>`;
+  const bot=S.me&&S.me.username, whOk=S.webhook&&S.webhook.ok, adm=S.settings.admins>0;
+  const all=S.token&&S.service&&S.table&&whOk&&adm;
+  return `<div class="panel card ps"><div class="ps-h"><h3>Бот ${bot?`<a href="https://t.me/${esc(bot)}" target="_blank" rel="noopener">@${esc(bot)}</a>`:''}</h3>${all?'<span class="badge ok">працює</span>':'<span class="badge warn">налаштування</span>'}</div>
+    <ol class="ps-l">
+      ${ok(S.token,'Токен бота у Vercel',S.token?(S.me&&S.me.error?'Telegram не приймає токен: '+esc(S.me.error):'TELEGRAM_BOT_TOKEN знайдено'):'У Telegram відкрийте <b>@BotFather</b> → /newbot → придумайте назву й username (закінчується на bot) → скопіюйте токен. Додайте його у Vercel → Settings → Environment Variables як <code>TELEGRAM_BOT_TOKEN</code> і зробіть Redeploy.')}
+      ${ok(S.service,'Службовий ключ Supabase',S.service?'SUPABASE_SERVICE_ROLE_KEY знайдено':'Потрібен <code>SUPABASE_SERVICE_ROLE_KEY</code> у Vercel.')}
+      ${ok(S.table,'Таблиця заявок',S.table?'pay_orders створено':'Запустіть <code>pay-setup.sql</code> у Supabase → SQL Editor.')}
+      ${ok(whOk,'Бот підключено до сайту',whOk?(S.webhook.error?'Остання помилка Telegram: '+esc(S.webhook.error):'Повідомлення бота приходять на сайт'):'Натисніть «Підключити бота» — після цього бот почне відповідати.')}
+      ${ok(adm,'Ваш Telegram — адміністратор',adm?`Підключено чатів: ${S.settings.admins}. Сюди приходять заявки й квитанції з кнопками.`:(bot?`Відкрийте <a href="https://t.me/${esc(bot)}" target="_blank" rel="noopener">@${esc(bot)}</a> і надішліть йому повідомлення <code class="ps-code">/admin ${esc(S.adminCode)}</code> <button class="btn ghost sm" type="button" data-pay-copy="/admin ${esc(S.adminCode)}">Скопіювати</button>`:'Спершу підключіть бота.'))}
+      ${ok(S.resend,'Листи клієнтам',S.resend?'Лист «Тариф активовано» піде на email кабінету (шаблон «Оплата тарифу» в Email-розсилках)':'RESEND_API_KEY ще немає — сповіщення піде лише в Telegram.')}
+    </ol>
+    <div class="ps-a">${S.token?`<button class="btn ${whOk?'ghost':'go'} sm" type="button" data-pay-setup>${whOk?'Перепідключити бота':'Підключити бота'}</button>`:''}${adm?`<button class="btn ghost sm" type="button" data-pay-unlink>Відв’язати адмін-чати</button>`:''}<button class="btn ghost sm" type="button" data-pay-check>Перевірити ще раз</button></div></div>
+  <form class="panel card" id="payF"><h3>Реквізити й тексти бота</h3>
+    <div class="doc-g">
+      <div class="field" style="grid-column:1/-1"><label for="payR">Реквізити (бот надсилає їх клієнту разом із сумою)</label><textarea id="payR" rows="5" style="height:auto" placeholder="Отримувач: ФОП Прізвище Ім’я&#10;IBAN: UA00 0000 0000 0000 0000 0000 000&#10;ЄДРПОУ / ІПН: 0000000000&#10;Або картка: 0000 0000 0000 0000">${esc(S.settings.requisites||'')}</textarea></div>
+      <div class="field"><label for="payP">Призначення платежу ({code} — номер заявки)</label><input id="payP" maxlength="300" value="${esc(S.settings.purpose||'')}"></div>
+      <div class="field"><label for="payH">Підключаємо протягом, годин</label><input id="payH" type="number" min="1" max="72" value="${esc(S.settings.hours||12)}"></div>
+    </div>
+    <label class="chk" style="margin-top:12px"><input type="checkbox" id="payA"${S.settings.autoReq?' checked':''}> Надсилати реквізити автоматично, щойно клієнт відкрив бота (інакше — кнопкою «Надіслати реквізити» у вашому Telegram)</label>
+    <div class="acts" style="margin-top:14px"><button class="btn go sm" type="submit">Зберегти</button></div></form>`;
+}
+function vOrders(){
+  if(D.ordersErr) return head('Заявки · Telegram')+payStatusHTML()+`<div class="panel bal-warn bad">Заявки не читаються: ${esc(D.ordersErr)}${/pay_orders/.test(D.ordersErr)?' — запустіть pay-setup.sql у Supabase.':''}</div>`;
+  const O=D.orders, list=O.filter(OF[ORDF]);
+  const ch=(k,t)=>`<button class="chip${ORDF===k?' on':''}" data-of="${k}">${t} · ${O.filter(OF[k]).length}</button>`;
+  const wait=O.filter(OF.wait).length, done30=O.filter(o=>o.status==='done'&&Date.now()-new Date(o.updated_at)<30*864e5);
+  const row=o=>{ const st=OST[o.status]||[o.status,'']; const u=o.user_id&&userById(o.user_id);
+    return `<tr><td class="num">${fmtDT(o.created_at)}</td><td><code class="pt-code">#${esc(o.id)}</code></td><td>${o.user_id?`<a href="#" data-u="${o.user_id}">${esc(o.email||'')}</a>`:esc(o.email||'—')}${u&&nameOf(u)?`<small>${esc(nameOf(u))}</small>`:''}</td><td>${planLbl(o)}<small>${o.amount} грн</small></td><td><span class="badge ${st[1]}">${st[0]}</span>${o.status==='done'&&o.paid_until?`<small>до ${fmtD(o.paid_until)}</small>`:''}</td><td>${o.tg_user?`<a href="https://t.me/${esc(o.tg_user)}" target="_blank" rel="noopener">@${esc(o.tg_user)}</a>`:esc(o.tg_name||'—')}</td>
+      <td style="text-align:right;white-space:nowrap">${o.receipt_file?`<button class="btn ghost sm" data-o-file="${o.id}">Квитанція</button> `:''}${o.status!=='done'&&o.status!=='cancelled'?`<button class="btn ${o.status==='review'||o.status==='receipt'?'go':'ghost'} sm" data-o-act="${o.id}">Підключити</button> `:''}${o.tg_chat?`<button class="btn ghost sm" data-o-msg="${o.id}">Написати</button> `:''}${['new','started','req_sent','need_email','receipt','review'].includes(o.status)?`<button class="btn ghost sm" data-o-rej="${o.id}">Відхилити</button>`:''}</td></tr>`; };
+  return head('Заявки · Telegram')+`
+  <div class="kpis"><div class="panel kpi"><small>Чекають перевірки</small><b>${wait}</b><span>${wait?'квитанцію надіслано':'все підключено'}</span></div><div class="panel kpi"><small>Підключено · 30 днів</small><b>${done30.length}</b><span>${done30.reduce((a,o)=>a+o.amount,0).toLocaleString('uk-UA')} грн</span></div><div class="panel kpi"><small>Відкрили бота, ще не оплатили</small><b>${O.filter(OF.prog).length}</b><span></span></div></div>
+  <div class="panel card"><h3>Як це працює</h3><p class="bal-n" style="margin:0">Клієнт натискає «Оформити» → на сайті створюється заявка й відкривається бот → бот надсилає реквізити → клієнт оплачує, надсилає квитанцію й підтверджує email кабінету → вам у Telegram приходить квитанція з кнопками <b>«Підключити»</b> / <b>«Відхилити»</b>. Підключити можна там або тут. Підписка продовжується від поточної дати закінчення (або від сьогодні), клієнт отримує повідомлення в Telegram і лист «Тариф активовано». Якщо змінюєте підписку вручну в картці користувача — сповіщення теж надсилається (галочка біля «Зберегти»).</p></div>
+  ${payStatusHTML()}
+  <div class="chips">${ch('wait','Перевірити')}${ch('prog','В процесі')}${ch('new','Не відкрили бота')}${ch('done','Підключено')}${ch('closed','Відхилені')}${ch('all','Усі')}</div>
+  <div class="panel">${list.length?`<div class="tw"><table><thead><tr><th>Дата</th><th>Заявка</th><th>Кабінет</th><th>Тариф</th><th>Статус</th><th>Telegram</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`:`<p class="empty">${ORDF==='wait'?'Нових квитанцій немає.':'Тут поки порожньо.'}</p>`}</div>`;
+}
+function bindOrders(){
+  if(VIEW!=='orders') return;
+  document.querySelectorAll('[data-of]').forEach(b=>b.onclick=()=>{ ORDF=b.dataset.of; go('orders'); });
+  const ck=$('[data-pay-check]'); if(ck) ck.onclick=()=>{ PAY.st=null; loadPay(); go('orders'); };
+  const su=$('[data-pay-setup]'); if(su) su.onclick=async()=>{ su.disabled=true; try{ const r=await payApi({mode:'setup'}); toast('Бот @'+r.bot+' підключено.'); }catch(e){ toast('Не вдалося: '+e.message); } loadPay(); };
+  const ul=$('[data-pay-unlink]'); if(ul) ul.onclick=async()=>{ if(!ul.dataset.sure){ ul.dataset.sure='1'; ul.textContent='Точно відв’язати?'; return; } try{ await payApi({mode:'unlink'}); toast('Адмін-чати відв’язано. Підключіть свій заново командою /admin.'); }catch(e){ toast(e.message); } loadPay(); };
+  document.querySelectorAll('[data-pay-copy]').forEach(b=>b.onclick=async()=>{ try{ await navigator.clipboard.writeText(b.dataset.payCopy); toast('Скопійовано — вставте в чат із ботом.'); }catch(_){ toast(b.dataset.payCopy); } });
+  const f=$('#payF'); if(f) f.onsubmit=async e=>{ e.preventDefault(); try{ await payApi({mode:'save',requisites:$('#payR').value,purpose:$('#payP').value,hours:$('#payH').value,autoReq:$('#payA').checked}); toast('Збережено.'); PAY.st=null; loadPay(); }catch(er){ toast('Не вдалося: '+er.message); } };
+  document.querySelectorAll('[data-o-file]').forEach(b=>b.onclick=async()=>{ const w=window.open('about:blank','_blank'); try{ const bl=await payApi({mode:'file',id:b.dataset.oFile}); const url=URL.createObjectURL(bl); if(w) w.location=url; else location.href=url; }catch(e){ if(w) w.close(); toast(e.message); } });
+  document.querySelectorAll('[data-o-act]').forEach(b=>b.onclick=async()=>{ const o=D.orders.find(x=>x.id===b.dataset.oAct); if(!o) return;
+    if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent=`Підключити ${planLbl(o)} на ${o.email||'?'}?`; return; }
+    b.disabled=true; try{ const r=await payApi({mode:'activate',id:o.id}); toast(r.already?'Вже було підключено.':`Підключено. Сповіщення: Telegram ${r.notified&&r.notified.tg?'✓':'—'}, email ${r.notified&&r.notified.email?'✓':'—'}.`); await load(); go('orders'); }
+    catch(e){ b.disabled=false; toast(e.code==='no_user'?'Кабінет з цим email не знайдено. Напишіть клієнту в бот або підключіть у картці користувача.':'Не вдалося: '+e.message); } });
+  document.querySelectorAll('[data-o-rej]').forEach(b=>b.onclick=async()=>{ const id=b.dataset.oRej;
+    if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Точно відхилити?'; b.classList.add('bad'); return; }
+    const note=prompt('Причина для клієнта (необов’язково):','')||''; try{ await payApi({mode:'reject',id,note}); toast('Відхилено, клієнта повідомлено.'); await load(); go('orders'); }catch(e){ toast(e.message); } });
+  document.querySelectorAll('[data-o-msg]').forEach(b=>b.onclick=async()=>{ const t=prompt('Повідомлення клієнту в Telegram:',''); if(!t) return; try{ await payApi({mode:'send',id:b.dataset.oMsg,text:t}); toast('Надіслано.'); }catch(e){ toast(e.message); } });
+}
+
 /* ---------- settings: admin sign-ins + translation progress ---------- */
 let SET={logins:[],err:null,i18n:null};
 async function loadSet(){
@@ -1235,7 +1309,7 @@ function bindSeo(){
 addEventListener('beforeunload',e=>{ if(SEO.dirty){ e.preventDefault(); e.returnValue=''; } });
 
 function bindView(){
-  bindPost(); bindDocs(); bindMail(); bindAn(); bindPartners(); bindSeo();
+  bindPost(); bindDocs(); bindMail(); bindAn(); bindPartners(); bindSeo(); bindOrders();
   { const db=$('[data-drafts-add]'); if(db) db.onclick=async()=>{ db.disabled=true; const add=DRAFTS.filter(d=>!D.posts.some(p=>p.slug===d.slug)).map(d=>({slug:d.slug,h1:d.h1,h2:d.h2||null,title:d.title||null,description:d.description||null,body:d.body,status:'draft'}));
       const {error}=await SB.from('posts').insert(add); if(error){ db.disabled=false; return toast('Не вдалося додати: '+error.message); }
       await logA('додано чернетки статей',null,{slugs:add.map(x=>x.slug)}); await load(); go('blog'); toast(`Додано чернеток: ${add.length}.`); }; }
@@ -1283,6 +1357,7 @@ function openUser(id){
         <div class="field full"><label for="sNote">Нотатка (бачите лише ви)</label><textarea id="sNote">${esc(s.note||'')}</textarea></div>
       </div>
       <div class="row"><button class="btn ghost sm" data-q="m">+30 днів</button><button class="btn ghost sm" data-q="y">+1 рік</button><button class="btn ghost sm" data-q="p10">+ Пакет (10 запитів + 1 розбір)</button><button class="btn ghost sm" data-q="r1">+1 розбір</button><button class="btn ghost sm" data-q="noauto">Вимкнути автопродовження</button><button class="btn bad sm" data-q="cancel">Скасувати зараз</button></div>
+      <label class="chk full"><input type="checkbox" id="sNotify" checked> Надіслати клієнту сповіщення про активацію (Telegram + email), якщо підключаєте або продовжуєте тариф</label>
       <div class="row"><button class="btn" id="sSave">Зберегти підписку</button></div>
     </div>
 
@@ -1318,7 +1393,10 @@ function openUser(id){
     const {error}=await SB.from('subscriptions').upsert(row);
     if(error){ toast('Не вдалося зберегти: '+error.message); b.disabled=false; return; }
     await logA('підписка змінена',u,{from:{plan:s.plan,until:s.paid_until?isoDay(s.paid_until):null,auto:s.auto_renew,packs:s.packs,reports:s.pack_reports||0},to:{plan,until:uv||null,auto:row.auto_renew,packs:row.packs,reports:row.pack_reports}});
-    D.subs[id]=row; toast('Підписку збережено.'); close(); await load(); go(VIEW); };
+    let nt='';
+    const grew=plan!=='free'&&row.paid_until&&(row.paid_until!==s.paid_until||plan!==s.plan), packUp=row.packs>(s.packs||0)||row.pack_reports>(s.pack_reports||0);
+    if(d.querySelector('#sNotify').checked&&(grew||packUp)){ try{ const r=await payApi({mode:'notify',user_id:id,email:u.email,name:nameOf(u),plan:grew?plan:'pack',period:per,paid_until:row.paid_until,amount:PRICE[plan]?PRICE[plan][per]:''}); nt=` Сповіщення: Telegram ${r.notified.tg?'✓':'—'}, email ${r.notified.email?'✓':'—'}.`; }catch(e){ nt=' Сповіщення не надіслано: '+e.message; } }
+    D.subs[id]=row; toast('Підписку збережено.'+nt); close(); await load(); go(VIEW); };
   d.querySelector('#pAdd').onclick=async e=>{ const b=e.currentTarget, amt=parseInt(d.querySelector('#pAmt').value||'0',10), kind=d.querySelector('#pKind').value;
     if(!(amt>0)){ toast('Вкажіть суму.'); return; } b.disabled=true;
     const {error}=await SB.from('payments').insert({user_id:id,email:u.email,amount:amt,kind,plan:kind==='pack'?null:d.querySelector('#sPlan').value,period:kind==='pack'?null:d.querySelector('#sPer').value,provider:'admin',note:d.querySelector('#pNote').value.trim()||null});

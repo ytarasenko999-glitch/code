@@ -17,3 +17,10 @@ favicon.svg — іконка вкладки
 tools/kb/*.md        — тексти бази: 22 аркани × 10 сфер (pers, centre, tal, money, love, karma, rod, health, pur, year), method.md (методика), tarot_*.md (78 карт). Редагувати тут.
 tools/kb-build.js    — після змін: node tools/kb-build.js → api/_kb_data.js
 api/_kb.js           — збирає потрібні записи під конкретну матрицю/розклад; api/tarot.js додає їх у system prompt з кешуванням
+
+Оплата через Telegram-бота (вручну):
+api/pay.js      — заявки з сайту, керування з адмінки, і вебхук бота (/api/pay?tg=1)
+api/_tg.js      — логіка бота: /start o_КОД → реквізити → квитанція → email → кнопки «Підключити/Відхилити» для адміна
+api/_pay.js     — спільне: налаштування (admin_settings 'pay'), підключення підписки, сповіщення (Telegram + лист paid_plan/paid_pack)
+pay-setup.sql   — таблиця pay_orders (запустити один раз у Supabase)
+Vercel: TELEGRAM_BOT_TOKEN (від @BotFather). Далі адмінка → «Заявки · Telegram» → «Підключити бота» → надіслати боту /admin КОД.

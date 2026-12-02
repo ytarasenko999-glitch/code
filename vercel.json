@@ -18,6 +18,9 @@
     },
     "api/seo-stats.js": {
       "maxDuration": 60
+    },
+    "api/pay.js": {
+      "maxDuration": 30
     }
   },
   "rewrites": [
