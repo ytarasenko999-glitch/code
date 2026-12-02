@@ -25,7 +25,8 @@ async function adminReceipt(s, o) {
     : o.receipt_file ? tg('sendDocument', Object.assign({ chat_id: a, document: o.receipt_file, caption: cap, parse_mode: 'HTML' }, m)) : say(a, cap, m));
 }
 async function sendReq(s, o) {
-  const t = T(o.lang); await say(o.tg_chat, t.req(o, s));
+  const t = T(o.lang), url = P.payUrl(o, s);
+  await say(o.tg_chat, t.req(o, s), url ? kb([[{ text: t.pay(o), url }]]) : undefined);
   return P.updOrder(o.id, { status: o.status === 'started' || o.status === 'new' ? 'req_sent' : o.status });
 }
 async function confirmed(s, o) {

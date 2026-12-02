@@ -949,9 +949,10 @@ function payStatusHTML(){
       ${ok(S.resend,'Листи клієнтам',S.resend?'Лист «Тариф активовано» піде на email кабінету (шаблон «Оплата тарифу» в Email-розсилках)':'RESEND_API_KEY ще немає — сповіщення піде лише в Telegram.')}
     </ol>
     <div class="ps-a">${S.token?`<button class="btn ${whOk?'ghost':'go'} sm" type="button" data-pay-setup>${whOk?'Перепідключити бота':'Підключити бота'}</button>`:''}${adm?`<button class="btn ghost sm" type="button" data-pay-unlink>Відв’язати адмін-чати</button>`:''}<button class="btn ghost sm" type="button" data-pay-check>Перевірити ще раз</button></div></div>
-  <form class="panel card" id="payF"><h3>Реквізити й тексти бота</h3>
+  <form class="panel card" id="payF"><h3>Оплата: посилання, реквізити, терміни</h3>
     <div class="doc-g">
-      <div class="field" style="grid-column:1/-1"><label for="payR">Реквізити (бот надсилає їх клієнту разом із сумою)</label><textarea id="payR" rows="5" style="height:auto" placeholder="Отримувач: ФОП Прізвище Ім’я&#10;IBAN: UA00 0000 0000 0000 0000 0000 000&#10;ЄДРПОУ / ІПН: 0000000000&#10;Або картка: 0000 0000 0000 0000">${esc(S.settings.requisites||'')}</textarea></div>
+      <div class="field" style="grid-column:1/-1"><label for="payL">Посилання на оплату monobank (бот сам додає суму заявки: ?a=199.00, ?a=1790.00…)</label><input id="payL" type="url" placeholder="https://send.monobank.ua/…" value="${esc(S.settings.payLink||'')}"></div>
+      <div class="field" style="grid-column:1/-1"><label for="payR">Реквізити — необов’язково, показуються під кнопкою «Оплатити» як запасний варіант</label><textarea id="payR" rows="5" style="height:auto" placeholder="Отримувач: ФОП Прізвище Ім’я&#10;IBAN: UA00 0000 0000 0000 0000 0000 000&#10;ЄДРПОУ / ІПН: 0000000000&#10;Або картка: 0000 0000 0000 0000">${esc(S.settings.requisites||'')}</textarea></div>
       <div class="field"><label for="payP">Призначення платежу ({code} — номер заявки)</label><input id="payP" maxlength="300" value="${esc(S.settings.purpose||'')}"></div>
       <div class="field"><label for="payH">Підключаємо протягом, годин</label><input id="payH" type="number" min="1" max="72" value="${esc(S.settings.hours||12)}"></div>
     </div>
@@ -980,7 +981,7 @@ function bindOrders(){
   const su=$('[data-pay-setup]'); if(su) su.onclick=async()=>{ su.disabled=true; try{ const r=await payApi({mode:'setup'}); toast('Бот @'+r.bot+' підключено.'); }catch(e){ toast('Не вдалося: '+e.message); } loadPay(); };
   const ul=$('[data-pay-unlink]'); if(ul) ul.onclick=async()=>{ if(!ul.dataset.sure){ ul.dataset.sure='1'; ul.textContent='Точно відв’язати?'; return; } try{ await payApi({mode:'unlink'}); toast('Адмін-чати відв’язано. Підключіть свій заново командою /admin.'); }catch(e){ toast(e.message); } loadPay(); };
   document.querySelectorAll('[data-pay-copy]').forEach(b=>b.onclick=async()=>{ try{ await navigator.clipboard.writeText(b.dataset.payCopy); toast('Скопійовано — вставте в чат із ботом.'); }catch(_){ toast(b.dataset.payCopy); } });
-  const f=$('#payF'); if(f) f.onsubmit=async e=>{ e.preventDefault(); try{ await payApi({mode:'save',requisites:$('#payR').value,purpose:$('#payP').value,hours:$('#payH').value,autoReq:$('#payA').checked}); toast('Збережено.'); PAY.st=null; loadPay(); }catch(er){ toast('Не вдалося: '+er.message); } };
+  const f=$('#payF'); if(f) f.onsubmit=async e=>{ e.preventDefault(); try{ await payApi({mode:'save',payLink:$('#payL').value,requisites:$('#payR').value,purpose:$('#payP').value,hours:$('#payH').value,autoReq:$('#payA').checked}); toast('Збережено.'); PAY.st=null; loadPay(); }catch(er){ toast('Не вдалося: '+er.message); } };
   document.querySelectorAll('[data-o-file]').forEach(b=>b.onclick=async()=>{ const w=window.open('about:blank','_blank'); try{ const bl=await payApi({mode:'file',id:b.dataset.oFile}); const url=URL.createObjectURL(bl); if(w) w.location=url; else location.href=url; }catch(e){ if(w) w.close(); toast(e.message); } });
   document.querySelectorAll('[data-o-act]').forEach(b=>b.onclick=async()=>{ const o=D.orders.find(x=>x.id===b.dataset.oAct); if(!o) return;
     if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent=`Підключити ${planLbl(o)} на ${o.email||'?'}?`; return; }

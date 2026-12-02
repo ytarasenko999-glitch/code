@@ -13,7 +13,7 @@ const ORIGIN = 'https://code-matrix.space';
 const PRICE = { plus: { m: 199, y: 1790 }, pro: { m: 549, y: 4990 }, pack: { m: 149 } };
 const PLAN_N = { plus: 'Plus', pro: 'Pro', pack: { uk: 'Пакет', en: 'Pack' } };
 const OPEN = ['new', 'started', 'req_sent', 'need_email', 'receipt', 'review'];
-const DEF = { requisites: '', purpose: 'Оплата інформаційних послуг, заявка {code}', hours: 12, autoReq: true, admins: [], bot: '' };
+const DEF = { payLink: 'https://send.monobank.ua/95XbKeHcMi', requisites: '', purpose: 'Оплата інформаційних послуг, заявка {code}', hours: 12, autoReq: true, admins: [], bot: '' };
 
 const HS = () => (/^sb_secret_/.test(SERVICE) ? { apikey: SERVICE, 'content-type': 'application/json' } : { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'content-type': 'application/json' });
 async function sb(path, opt) {
@@ -55,6 +55,8 @@ const openOrderForChat = async chat => (await sb(`pay_orders?select=*&tg_chat=eq
 const planName = (o, lang) => { const n = PLAN_N[o.plan]; return typeof n === 'string' ? n : n[lang === 'en' ? 'en' : 'uk']; };
 const perName = (o, lang) => o.plan === 'pack' ? '' : lang === 'en' ? (o.period === 'y' ? 'year' : 'month') : (o.period === 'y' ? 'рік' : 'місяць');
 const fmtDate = (d, lang) => new Date(d).toLocaleDateString(lang === 'en' ? 'en-GB' : 'uk-UA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Kyiv' });
+/* monobank «send» link with the order's amount filled in, e.g. …/95XbKeHcMi?a=199.00 */
+const payUrl = (o, s) => { const l = String((s && s.payLink) || '').trim(); if (!/^https:\/\//.test(l)) return ''; try { const u = new URL(l); u.searchParams.set('a', Number(o.amount).toFixed(2)); return u.toString(); } catch (_) { return ''; } };
 const orderLine = (o, lang) => `#${o.id} · ${planName(o, lang)}${o.plan === 'pack' ? '' : ' · ' + perName(o, lang)} · ${o.amount} ${lang === 'en' ? 'UAH' : 'грн'}`;
 
 /* the account a subscription goes to: the order's own account if the email still matches it, else the account with that email */
@@ -128,7 +130,8 @@ function T(lang) {
   const en = lang === 'en';
   return en ? {
     hello: o => `Hi! This is the CODE payment bot ✦\n\nYour order: <b>${orderLine(o, 'en')}</b>\nAccount: <b>${esc(o.email || '—')}</b>`,
-    req: (o, s) => `💳 <b>Payment details</b>\n\n${esc(s.requisites || 'The administrator will send the payment details here shortly.')}\n\nAmount: <b>${o.amount} UAH</b>\nPayment reference: <code>${esc((s.purpose || '').replace('{code}', '#' + o.id))}</code>\n\nAfter paying, <b>send a screenshot or PDF of the receipt here</b>.`,
+    req: (o, s) => `💳 <b>Payment</b>\n\nAmount: <b>${o.amount} UAH</b>\n${payUrl(o, s) ? 'Press «Pay» below — a secure monobank page opens with the amount already filled in. You can pay with any bank card, Apple Pay or Google Pay.' : ''}${s.requisites ? `\n\n${payUrl(o, s) ? 'Or by bank details:' : 'Payment details:'}\n${esc(s.requisites)}` : ''}${!payUrl(o, s) && !s.requisites ? 'The administrator will send the payment details here shortly.' : ''}\n\nIn the payment comment please write: <code>${esc((s.purpose || '').replace('{code}', '#' + o.id))}</code>\n\nAfter paying, <b>send a screenshot or PDF of the receipt here</b>.`,
+    pay: o => `💳 Pay ${o.amount} UAH`,
     reqWait: `We have received your order. The payment details will arrive in this chat shortly.`,
     askEmail: o => `Receipt received 👍\n\nWe will activate the subscription for the account <b>${esc(o.email || '—')}</b>. Is that the email you use to sign in to CODE?`,
     yes: '✅ Yes, correct', other: '✏️ Another email',
@@ -144,7 +147,8 @@ function T(lang) {
     relayed: `Message sent to the administrator. The reply will come here.`
   } : {
     hello: o => `Вітаємо! Це бот оплати CODE ✦\n\nВаша заявка: <b>${orderLine(o, 'uk')}</b>\nКабінет: <b>${esc(o.email || '—')}</b>`,
-    req: (o, s) => `💳 <b>Реквізити для оплати</b>\n\n${esc(s.requisites || 'Адміністратор надішле реквізити сюди найближчим часом.')}\n\nСума: <b>${o.amount} грн</b>\nПризначення платежу: <code>${esc((s.purpose || '').replace('{code}', '#' + o.id))}</code>\n\nПісля оплати <b>надішліть сюди скріншот або PDF квитанції</b>.`,
+    req: (o, s) => `💳 <b>Оплата</b>\n\nСума: <b>${o.amount} грн</b>\n${payUrl(o, s) ? 'Натисніть «Оплатити» нижче — відкриється захищена сторінка monobank, сума вже підставлена. Можна платити карткою будь-якого банку, Apple Pay або Google Pay.' : ''}${s.requisites ? `\n\n${payUrl(o, s) ? 'Або за реквізитами:' : 'Реквізити:'}\n${esc(s.requisites)}` : ''}${!payUrl(o, s) && !s.requisites ? 'Адміністратор надішле реквізити сюди найближчим часом.' : ''}\n\nУ коментарі до платежу напишіть, будь ласка: <code>${esc((s.purpose || '').replace('{code}', '#' + o.id))}</code>\n\nПісля оплати <b>надішліть сюди скріншот або PDF квитанції</b>.`,
+    pay: o => `💳 Оплатити ${o.amount} грн`,
     reqWait: `Заявку отримано. Реквізити для оплати прийдуть у цей чат найближчим часом.`,
     askEmail: o => `Квитанцію отримано 👍\n\nПідписку підключимо на кабінет <b>${esc(o.email || '—')}</b>. Це email, з яким ви входите в CODE?`,
     yes: '✅ Так, вірно', other: '✏️ Інший email',
@@ -161,4 +165,4 @@ function T(lang) {
   };
 }
 
-module.exports = { SB_URL, SB_KEY, SERVICE, TOKEN, ORIGIN, PRICE, PLAN_N, OPEN, sb, tg, say, esc, settings, saveSettings, WH_SECRET, ADMIN_CODE, newCode, getOrder, updOrder, openOrderForChat, orderLine, planName, fmtDate, findUser, activate, notify, T };
+module.exports = { payUrl, SB_URL, SB_KEY, SERVICE, TOKEN, ORIGIN, PRICE, PLAN_N, OPEN, sb, tg, say, esc, settings, saveSettings, WH_SECRET, ADMIN_CODE, newCode, getOrder, updOrder, openOrderForChat, orderLine, planName, fmtDate, findUser, activate, notify, T };

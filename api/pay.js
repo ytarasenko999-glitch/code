@@ -42,7 +42,7 @@ module.exports = async (req, res) => {
       const s = await P.settings(); let me = null, wh = null, table = true;
       if (P.TOKEN) { try { me = await P.tg('getMe'); } catch (e) { me = { error: e.message }; } try { wh = await P.tg('getWebhookInfo'); } catch (_) {} }
       try { await P.sb('pay_orders?select=id&limit=1'); } catch (e) { table = e.code !== 'no_table'; }
-      return json(res, 200, { token: !!P.TOKEN, service: !!P.SERVICE, resend: !!process.env.RESEND_API_KEY, table, me, webhook: wh ? { url: wh.url, ok: wh.url === WH, pending: wh.pending_update_count, error: wh.last_error_message || null } : null, adminCode: P.TOKEN ? P.ADMIN_CODE() : '', settings: { requisites: s.requisites, purpose: s.purpose, hours: s.hours, autoReq: s.autoReq !== false, admins: (s.admins || []).length, bot: s.bot } });
+      return json(res, 200, { token: !!P.TOKEN, service: !!P.SERVICE, resend: !!process.env.RESEND_API_KEY, table, me, webhook: wh ? { url: wh.url, ok: wh.url === WH, pending: wh.pending_update_count, error: wh.last_error_message || null } : null, adminCode: P.TOKEN ? P.ADMIN_CODE() : '', settings: { payLink: s.payLink, requisites: s.requisites, purpose: s.purpose, hours: s.hours, autoReq: s.autoReq !== false, admins: (s.admins || []).length, bot: s.bot } });
     }
     if (b.mode === 'setup') {
       const me = await P.tg('getMe');
@@ -56,6 +56,7 @@ module.exports = async (req, res) => {
     if (b.mode === 'save') {
       const patch = {};
       if (typeof b.requisites === 'string') patch.requisites = b.requisites.slice(0, 2000);
+      if (typeof b.payLink === 'string') { const l = b.payLink.trim(); if (l && !/^https:\/\/[^\s]+$/.test(l)) return json(res, 400, { code: 'bad_link' }); patch.payLink = l.replace(/[?&]a=[\d.]+/, '').replace(/\?$/, ''); }
       if (typeof b.purpose === 'string') patch.purpose = b.purpose.slice(0, 300);
       if (b.hours != null) patch.hours = Math.min(72, Math.max(1, parseInt(b.hours, 10) || 12));
       if (b.autoReq != null) patch.autoReq = !!b.autoReq;
