@@ -114,11 +114,50 @@ async function createOrder({ uid, email, plan, period, lang, chat }) {
   const amount = PRICE[plan][period || 'm'], since = new Date(Date.now() - 864e5).toISOString();
   const who = uid ? `user_id=eq.${uid}` : chat ? `tg_chat=eq.${chat}` : null;
   if (who) { const ex = (await sb(`pay_orders?select=*&${who}&plan=eq.${plan}${period ? `&period=eq.${period}` : '&period=is.null'}&status=in.(new,started,req_sent,need_email)&created_at=gte.${since}&order=created_at.desc&limit=1`))[0]; if (ex) return ex; }
+  /* new / renew (same plan is active) / upgrade (another plan is active: the admin sets the amount) */
+  let kind = 'new';
+  if (uid && plan !== 'pack') { const cur = (await sb(`subscriptions?select=plan,paid_until&user_id=eq.${uid}`))[0]; if (isActive(cur)) kind = cur.plan === plan ? 'renew' : 'upgrade'; }
   for (let i = 0; i < 3; i++) {
-    try { return (await sb('pay_orders', { method: 'POST', prefer: 'return=representation', body: { id: newCode(), user_id: uid || null, email: email || null, lang: lang === 'en' ? 'en' : 'uk', plan, period, amount, tg_chat: chat || null, status: chat ? 'started' : 'new' } }))[0]; }
+    try { return (await sb('pay_orders', { method: 'POST', prefer: 'return=representation', body: { kind, id: newCode(), user_id: uid || null, email: email || null, lang: lang === 'en' ? 'en' : 'uk', plan, period, amount, tg_chat: chat || null, status: chat ? 'started' : 'new' } }))[0]; }
     catch (e) { if (e.code === 'no_table') throw e; }
   }
   throw new Error('order_failed');
+}
+
+/* daily (from api/cron-emails): «your plan ends in 3 days» / «your plan has ended» in Telegram, with a «Renew» button */
+async function tgReminders() {
+  const out = { sent: [], skipped: [] };
+  if (!TOKEN || !SERVICE) return out;
+  const now = Date.now(), day = 864e5;
+  const subs = await sb(`subscriptions?select=*&plan=in.(plus,pro)&paid_until=gte.${new Date(now - 2 * day).toISOString()}&paid_until=lte.${new Date(now + 4 * day).toISOString()}`);
+  for (const s of subs) {
+    const left = (new Date(s.paid_until) - now) / day, ref = String(s.paid_until).slice(0, 10);
+    const kind = left > 2 && left <= 3.5 ? 'tg_expiring' : left <= 0 && left > -2 ? 'tg_expired' : null;
+    if (!kind) continue;
+    if ((await sb(`email_log?select=id&user_id=eq.${s.user_id}&kind=eq.${kind}&ref=eq.${ref}`)).length) { out.skipped.push(s.user_id + ':' + kind + ':sent'); continue; }
+    let chats = [];
+    try { chats = (await sb(`tg_links?select=chat&user_id=eq.${s.user_id}`)).map(x => x.chat); } catch (_) {}
+    let lang = 'uk';
+    try { const o = (await sb(`pay_orders?select=tg_chat,lang&user_id=eq.${s.user_id}&tg_chat=not.is.null&order=updated_at.desc&limit=1`))[0]; if (o) { lang = o.lang || 'uk'; if (!chats.length) chats = [o.tg_chat]; } } catch (_) {}
+    if (!chats.length) { out.skipped.push(s.user_id + ':no_chat'); continue; }
+    const en = lang === 'en', per = s.period === 'y' ? 'y' : 'm', price = PRICE[s.plan][per], name = PLAN_N[s.plan], date = fmtDate(s.paid_until, lang);
+    const txt = kind === 'tg_expiring'
+      ? (en ? `⏳ <b>Your ${name} plan ends in 3 days</b> — on ${date}.
+
+Would you like to renew it? The new period will start right after the current one, nothing is lost. If you don’t renew, access simply returns to the free plan — nothing is charged automatically.` : `⏳ <b>Ваш тариф ${name} закінчується через 3 дні</b> — ${date}.
+
+Бажаєте продовжити підписку? Новий період почнеться одразу після поточного, нічого не згорить. Якщо не продовжувати — доступ просто повернеться до безкоштовного тарифу, автоматично нічого не спишеться.`)
+      : (en ? `🔔 <b>Your ${name} plan has ended</b> (${date}).
+
+Access has returned to the free plan; your saved matrices, readings and history are still with you. Would you like to renew the subscription?` : `🔔 <b>Термін дії тарифу ${name} закінчився</b> (${date}).
+
+Доступ повернувся до безкоштовного тарифу; збережені матриці, розбори й історія залишаються з вами. Бажаєте продовжити підписку?`);
+    const kbd = { reply_markup: { inline_keyboard: [[{ text: en ? `🔁 Renew ${name} · ${per === 'y' ? 'year' : 'month'} — ${price} UAH` : `🔁 Продовжити ${name} · ${per === 'y' ? 'рік' : 'місяць'} — ${price} грн`, callback_data: `b:${s.plan}:${per}` }], [{ text: en ? '💎 Other plans' : '💎 Інші тарифи', callback_data: 'm:plans' }, { text: en ? '📅 My subscription' : '📅 Моя підписка', callback_data: 'm:sub' }]] } };
+    let ok = false;
+    for (const c of chats) { try { await say(c, txt, kbd); ok = true; } catch (_) {} }
+    if (ok) { try { await sb('email_log', { method: 'POST', prefer: 'return=minimal', body: { user_id: s.user_id, email: s.email || null, kind, ref } }); } catch (_) {} out.sent.push(s.user_id + ':' + kind); }
+  }
+  return out;
 }
 
 /* writes the subscription (or adds the pack) for an order, records the payment and notifies the person */
@@ -138,7 +177,8 @@ async function activate(o, by) {
     const same = active && cur.plan === o.plan;
     const base = same ? new Date(cur.paid_until) : now, until = new Date(base);
     if (o.period === 'y') until.setFullYear(until.getFullYear() + 1); else until.setDate(until.getDate() + 30);
-    if (active && !same) until.setDate(until.getDate() + creditDays(cur, o.plan, o.period));
+    /* full price paid → the unused days of the old plan are added on top; a reduced amount set by the admin already accounts for them */
+    if (active && !same && o.amount >= PRICE[o.plan][o.period === 'y' ? 'y' : 'm']) until.setDate(until.getDate() + creditDays(cur, o.plan, o.period));
     until.setUTCHours(20, 59, 0, 0); // end of that day in Kyiv
     row = { user_id: u.id, email: u.email, plan: o.plan, period: o.period === 'y' ? 'y' : 'm', paid_until: until.toISOString(), auto_renew: false, updated_at: now.toISOString(), started_at: active && cur.started_at ? cur.started_at : now.toISOString() };
   }
@@ -188,7 +228,7 @@ function T(lang) {
   return en ? {
     hello: o => `Hi! This is CODE ✦\n\nYour order: <b>${orderLine(o, 'en')}</b>\nAccount: <b>${o.email ? esc(o.email) : 'you’ll enter it after paying'}</b>`,
     gotReceipt: 'Receipt received 👍',
-    req: (o, s) => `💳 <b>Payment</b>\n\nAmount: <b>${o.amount} UAH</b>\n${payUrl(o, s) ? 'Press «Pay» below — a secure monobank page opens with the amount already filled in. You can pay with any bank card, Apple Pay or Google Pay.' : ''}${s.requisites ? `\n\n${payUrl(o, s) ? 'Or by bank details:' : 'Payment details:'}\n${esc(s.requisites)}` : ''}${!payUrl(o, s) && !s.requisites ? 'The administrator will send the payment details here shortly.' : ''}\n\nIn the payment comment please write: <code>${esc((s.purpose || '').replace('{code}', '#' + o.id))}</code>\n\nAfter paying, <b>send a screenshot or PDF of the receipt here</b>.`,
+    req: (o, s) => `💳 <b>Payment</b>\n\nAmount: <b>${o.amount} UAH</b>\n${payUrl(o, s) ? 'Press «Pay» below — a secure monobank page opens with the amount already filled in. You can pay with any bank card, Apple Pay or Google Pay.' : ''}${s.requisites ? `\n\n${payUrl(o, s) ? 'Or by bank details:' : 'Payment details:'}\n${esc(s.requisites)}` : ''}${!payUrl(o, s) && !s.requisites ? 'The administrator will send the payment details here shortly.' : ''}\n\nAfter paying, <b>send a screenshot or PDF of the receipt here</b>.`,
     pay: o => `💳 Pay ${o.amount} UAH`,
     reqWait: `We have received your order. The payment details will arrive in this chat shortly.`,
     askEmail: o => `Receipt received 👍\n\nWe will activate the subscription for the account <b>${esc(o.email || '—')}</b>. Is that the email you use to sign in to CODE?`,
@@ -206,7 +246,7 @@ function T(lang) {
   } : {
     hello: o => `Вітаємо! Це CODE ✦\n\nВаша заявка: <b>${orderLine(o, 'uk')}</b>\nКабінет: <b>${o.email ? esc(o.email) : 'вкажете після оплати'}</b>`,
     gotReceipt: 'Квитанцію отримано 👍',
-    req: (o, s) => `💳 <b>Оплата</b>\n\nСума: <b>${o.amount} грн</b>\n${payUrl(o, s) ? 'Натисніть «Оплатити» нижче — відкриється захищена сторінка monobank, сума вже підставлена. Можна платити карткою будь-якого банку, Apple Pay або Google Pay.' : ''}${s.requisites ? `\n\n${payUrl(o, s) ? 'Або за реквізитами:' : 'Реквізити:'}\n${esc(s.requisites)}` : ''}${!payUrl(o, s) && !s.requisites ? 'Адміністратор надішле реквізити сюди найближчим часом.' : ''}\n\nУ коментарі до платежу напишіть, будь ласка: <code>${esc((s.purpose || '').replace('{code}', '#' + o.id))}</code>\n\nПісля оплати <b>надішліть сюди скріншот або PDF квитанції</b>.`,
+    req: (o, s) => `💳 <b>Оплата</b>\n\nСума: <b>${o.amount} грн</b>\n${payUrl(o, s) ? 'Натисніть «Оплатити» нижче — відкриється захищена сторінка monobank, сума вже підставлена. Можна платити карткою будь-якого банку, Apple Pay або Google Pay.' : ''}${s.requisites ? `\n\n${payUrl(o, s) ? 'Або за реквізитами:' : 'Реквізити:'}\n${esc(s.requisites)}` : ''}${!payUrl(o, s) && !s.requisites ? 'Адміністратор надішле реквізити сюди найближчим часом.' : ''}\n\nПісля оплати <b>надішліть сюди скріншот або PDF квитанції</b>.`,
     pay: o => `💳 Оплатити ${o.amount} грн`,
     reqWait: `Заявку отримано. Реквізити для оплати прийдуть у цей чат найближчим часом.`,
     askEmail: o => `Квитанцію отримано 👍\n\nПідписку підключимо на кабінет <b>${esc(o.email || '—')}</b>. Це email, з яким ви входите в CODE?`,
@@ -224,4 +264,4 @@ function T(lang) {
   };
 }
 
-module.exports = { profile, creditDays, isActive, linkChat, chatUser, linkSig, linkParam, createOrder, payUrl, SB_URL, SB_KEY, SERVICE, TOKEN, ORIGIN, PRICE, PLAN_N, OPEN, sb, tg, say, esc, settings, saveSettings, WH_SECRET, ADMIN_CODE, newCode, getOrder, updOrder, openOrderForChat, orderLine, planName, fmtDate, findUser, activate, notify, T };
+module.exports = { tgReminders, profile, creditDays, isActive, linkChat, chatUser, linkSig, linkParam, createOrder, payUrl, SB_URL, SB_KEY, SERVICE, TOKEN, ORIGIN, PRICE, PLAN_N, OPEN, sb, tg, say, esc, settings, saveSettings, WH_SECRET, ADMIN_CODE, newCode, getOrder, updOrder, openOrderForChat, orderLine, planName, fmtDate, findUser, activate, notify, T };

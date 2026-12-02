@@ -16,7 +16,7 @@ const langOf = m => (m.from && /^en/i.test(m.from.language_code || '') ? 'en' : 
 /* ---------- texts for the menu ---------- */
 const M = {
   uk: {
-    bSub: '📅 Моя підписка', bPlans: '💎 Тарифи', bHelp: '💬 Підтримка', bMenu: '☰ Меню', bUp: '⬆️ Підвищити до Pro', bRenew: '🔁 Продовжити', bCancel: '✖️ Скасувати підписку', bSite: '🌐 Відкрити CODE', bBack: '‹ Меню', bCab: '🔗 Підключити кабінет',
+    bSub: '📅 Моя підписка', bPlans: '💎 Тарифи', bHelp: '💬 Підтримка', bMenu: '☰ Меню', bUp: '⬆️ Перейти на Pro', bRenew: '🔁 Продовжити', bCancel: '✖️ Скасувати підписку', bSite: '🌐 Відкрити CODE', bBack: '‹ Меню', bCab: '🔗 Підключити кабінет',
     welcome: 'Вітаємо в <b>CODE</b> ✦\n\nТут можна оформити й оплатити тариф, перевірити, до якого числа діє підписка, продовжити чи підвищити її і написати нам.\n\nОберіть, що вас цікавить 👇',
     kbHint: 'Головне меню завжди під рукою — кнопки внизу 👇',
     menu: u => `☰ <b>Головне меню</b>${u ? `\n\nКабінет: ${esc(u.email)}\n${statusLine(u, 'uk')}` : ''}`,
@@ -24,7 +24,7 @@ const M = {
     sub: (u, s) => `📅 <b>Ваша підписка</b>\n\nКабінет: ${esc(u.email)}\nТариф: <b>${planTitle(s, 'uk')}</b>${P.isActive(s) ? `\nДіє до: <b>${P.fmtDate(s.paid_until, 'uk')}</b> (${daysWord(daysLeft(s), 'uk')})` : ''}${packLine(s, 'uk')}\n\n${P.isActive(s) ? limitsLine(s.plan, 'uk') + '\n\nАвтоматичних списань немає: після цієї дати доступ просто повернеться до безкоштовного тарифу.' : s && s.plan !== 'free' && s.paid_until ? `Підписка завершилася ${P.fmtDate(s.paid_until, 'uk')}. Поновити можна кнопкою нижче.` : 'Безкоштовно доступні матриця, сумісність, прогноз по роках, довідник арканів і 3 запити до ШІ на старт (далі — 1 на тиждень).'}`,
     plans: `💎 <b>Тарифи CODE</b>\n\n<b>Plus</b> — 199 грн / місяць або 1790 грн / рік (−25%)\n• 100 запитів до ШІ на місяць (Таро, уточнення, питання до матриці)\n• персональний розбір матриці й прогноз на 12 місяців — щомісяця\n\n<b>Pro</b> — 549 грн / місяць або 4990 грн / рік\n• 300 запитів до ШІ на місяць\n• 10 розборів і 10 прогнозів на місяць — і для клієнтів, на будь-які дати\n• PDF без логотипу CODE\n\n<b>Пакет</b> — 149 грн разово\n• 10 запитів до ШІ + 1 розбір матриці, не згорає\n\n<b>Безкоштовно</b>: матриця, сумісність, прогноз по роках, довідник арканів.\n\nОплата разова, без автосписань. Оберіть варіант 👇`,
     buy: { 'plus:m': 'Plus · місяць — 199 грн', 'plus:y': 'Plus · рік — 1790 грн', 'pro:m': 'Pro · місяць — 549 грн', 'pro:y': 'Pro · рік — 4990 грн', 'pack:x': 'Пакет — 149 грн' },
-    up: (s, cm, cy) => `⬆️ <b>Підвищення до Pro</b>\n\nPro почне діяти одразу після підключення: 300 запитів, 10 розборів і прогнозів на місяць, розбори для клієнтів, PDF без логотипу.\n\nНевикористані дні вашого ${planTitle(s, 'uk')} не пропадуть — ми перерахуємо їх за ціною: до Pro на місяць додасться ще <b>${daysWord(cm, 'uk')}</b>, до Pro на рік — <b>${daysWord(cy, 'uk')}</b>.`,
+    up: (s, cm, cy) => `⬆️ <b>Перехід на Pro</b>\n\nPro почне діяти одразу після оплати: 300 запитів, 10 розборів і прогнозів на місяць, розбори для клієнтів, PDF без логотипу.\n\nУ вас зараз ${planTitle(s, 'uk')} до ${P.fmtDate(s.paid_until, 'uk')}. Оберіть варіант — ми розрахуємо суму з урахуванням невикористаних днів і надішлемо сюди посилання на оплату.`,
     upPro: 'У вас уже найвищий тариф — Pro ✦ Продовжити його можна кнопкою нижче.',
     cancel: s => `✖️ <b>Скасування підписки</b>\n\nВаш тариф ${planTitle(s, 'uk')} діє до <b>${P.fmtDate(s.paid_until, 'uk')}</b> Автоматичних списань немає — якщо нічого не робити, після цієї дати доступ просто повернеться до безкоштовного тарифу, гроші більше не спишуться.\n\nЯкщо хочете припинити підписку достроково й обговорити повернення коштів за невикористаний період — надішліть запит, адміністратор відповість тут.`,
     cancelNone: 'Активної підписки немає — скасовувати нічого. Автоматичних списань у CODE немає.',
@@ -40,7 +40,7 @@ const M = {
     emailSaved: e => `Email ${esc(e)} збережено 👍 Тепер надішліть, будь ласка, скріншот або PDF квитанції.`
   },
   en: {
-    bSub: '📅 My subscription', bPlans: '💎 Plans', bHelp: '💬 Support', bMenu: '☰ Menu', bUp: '⬆️ Upgrade to Pro', bRenew: '🔁 Renew', bCancel: '✖️ Cancel subscription', bSite: '🌐 Open CODE', bBack: '‹ Menu', bCab: '🔗 Link account',
+    bSub: '📅 My subscription', bPlans: '💎 Plans', bHelp: '💬 Support', bMenu: '☰ Menu', bUp: '⬆️ Switch to Pro', bRenew: '🔁 Renew', bCancel: '✖️ Cancel subscription', bSite: '🌐 Open CODE', bBack: '‹ Menu', bCab: '🔗 Link account',
     welcome: 'Welcome to <b>CODE</b> ✦\n\nHere you can order and pay for a plan, check how long your subscription is valid, renew or upgrade it and write to us.\n\nChoose what you need 👇',
     kbHint: 'The main menu is always at hand — buttons below 👇',
     menu: u => `☰ <b>Main menu</b>${u ? `\n\nAccount: ${esc(u.email)}\n${statusLine(u, 'en')}` : ''}`,
@@ -48,7 +48,7 @@ const M = {
     sub: (u, s) => `📅 <b>Your subscription</b>\n\nAccount: ${esc(u.email)}\nPlan: <b>${planTitle(s, 'en')}</b>${P.isActive(s) ? `\nValid until: <b>${P.fmtDate(s.paid_until, 'en')}</b> (${daysWord(daysLeft(s), 'en')})` : ''}${packLine(s, 'en')}\n\n${P.isActive(s) ? limitsLine(s.plan, 'en') + '\n\nNo automatic charges: after this date access simply returns to the free plan.' : s && s.plan !== 'free' && s.paid_until ? `Your subscription ended on ${P.fmtDate(s.paid_until, 'en')}. Renew it with the button below.` : 'Free: the matrix, compatibility, forecast by year, the arcana guide and 3 AI requests to start (then 1 a week).'}`,
     plans: `💎 <b>CODE plans</b>\n\n<b>Plus</b> — 199 UAH / month or 1790 UAH / year (−25%)\n• 100 AI requests a month (Tarot, follow-ups, questions to the matrix)\n• a personal matrix reading and a 12-month forecast — every month\n\n<b>Pro</b> — 549 UAH / month or 4990 UAH / year\n• 300 AI requests a month\n• 10 readings and 10 forecasts a month — also for clients, any birth dates\n• PDF without the CODE logo\n\n<b>Pack</b> — 149 UAH one-time\n• 10 AI requests + 1 matrix reading, never expires\n\n<b>Free</b>: the matrix, compatibility, forecast by year, the arcana guide.\n\nOne-time payments, no automatic charges. Choose 👇`,
     buy: { 'plus:m': 'Plus · month — 199 UAH', 'plus:y': 'Plus · year — 1790 UAH', 'pro:m': 'Pro · month — 549 UAH', 'pro:y': 'Pro · year — 4990 UAH', 'pack:x': 'Pack — 149 UAH' },
-    up: (s, cm, cy) => `⬆️ <b>Upgrade to Pro</b>\n\nPro starts right after activation: 300 requests, 10 readings and forecasts a month, readings for clients, PDF without the logo.\n\nThe unused days of your ${planTitle(s, 'en')} aren’t lost — we convert them by price: Pro monthly gets <b>${daysWord(cm, 'en')}</b> extra, Pro yearly — <b>${daysWord(cy, 'en')}</b>.`,
+    up: (s, cm, cy) => `⬆️ <b>Switch to Pro</b>\n\nPro starts right after payment: 300 requests, 10 readings and forecasts a month, readings for clients, PDF without the logo.\n\nYou now have ${planTitle(s, 'en')} until ${P.fmtDate(s.paid_until, 'en')}. Choose an option — we’ll calculate the amount taking the unused days into account and send the payment link here.`,
     upPro: 'You already have the top plan — Pro ✦ Renew it with the button below.',
     cancel: s => `✖️ <b>Cancel subscription</b>\n\nYour ${planTitle(s, 'en')} is valid until <b>${P.fmtDate(s.paid_until, 'en')}</b>. There are no automatic charges — if you do nothing, access returns to the free plan after this date and nothing is charged.\n\nIf you want to stop it early and discuss a refund for the unused period, send a request — the administrator will reply here.`,
     cancelNone: 'You have no active subscription — nothing to cancel. CODE never charges automatically.',
@@ -100,14 +100,18 @@ async function showSub(chat, lang, edit) {
   return screen(chat, t.sub(u, s), rows, edit);
 }
 async function showPlans(chat, lang, edit) {
-  const t = M[lang], b = k => ({ text: t.buy[k], callback_data: 'b:' + k });
-  return screen(chat, t.plans, [[b('plus:m'), b('plus:y')], [b('pro:m'), b('pro:y')], [b('pack:x')], [{ text: t.bBack, callback_data: 'm:menu' }]], edit);
+  const t = M[lang], u = await P.chatUser(chat), cur = u && P.isActive(u.sub) ? u.sub : null;
+  /* with an active plan: the same plan = renew (fixed price), another plan = change (the amount is calculated by the admin) */
+  const b = k => { const pl = k.split(':')[0]; let text = t.buy[k];
+    if (cur && pl !== 'pack') text = pl === cur.plan ? '🔁 ' + text : '⬆️ ' + text.split(' — ')[0];
+    return { text, callback_data: 'b:' + k }; };
+  return screen(chat, t.plans + (cur ? (lang === 'en' ? `\n\nYou have ${planTitle(cur, 'en')} until ${P.fmtDate(cur.paid_until, 'en')}: 🔁 renews it, ⬆️ switches the plan (we calculate the amount with your unused days).` : `\n\nУ вас ${planTitle(cur, 'uk')} до ${P.fmtDate(cur.paid_until, 'uk')}: 🔁 — продовжити, ⬆️ — змінити тариф (суму розрахуємо з урахуванням невикористаних днів).`) : ''), [[b('plus:m'), b('plus:y')], [b('pro:m'), b('pro:y')], [b('pack:x')], [{ text: t.bBack, callback_data: 'm:menu' }]], edit);
 }
 async function showUp(chat, lang, edit) {
   const t = M[lang], u = await P.chatUser(chat), s = u && u.sub;
   if (P.isActive(s) && s.plan === 'pro') return screen(chat, t.upPro, [[{ text: t.bRenew, callback_data: 'm:renew' }], [{ text: t.bBack, callback_data: 'm:menu' }]], edit);
   if (!P.isActive(s)) return showPlans(chat, lang, edit);
-  return screen(chat, t.up(s, P.creditDays(s, 'pro', 'm'), P.creditDays(s, 'pro', 'y')), [[{ text: t.buy['pro:m'], callback_data: 'b:pro:m' }, { text: t.buy['pro:y'], callback_data: 'b:pro:y' }], [{ text: t.bBack, callback_data: 'm:menu' }]], edit);
+  return screen(chat, t.up(s, P.creditDays(s, 'pro', 'm'), P.creditDays(s, 'pro', 'y')), [[{ text: t.buy['pro:m'].split(' — ')[0], callback_data: 'b:pro:m' }, { text: t.buy['pro:y'].split(' — ')[0], callback_data: 'b:pro:y' }], [{ text: t.bBack, callback_data: 'm:menu' }]], edit);
 }
 async function showCancel(chat, lang, edit) {
   const t = M[lang], u = await P.chatUser(chat), s = u && u.sub;
@@ -136,12 +140,25 @@ async function sendReq(s, o) {
 }
 /* greet the order, send the payment link, tell the admin (once) */
 async function startOrder(s, o, chat, m, first) {
-  const t = T(o.lang);
+  const t = T(o.lang), en = o.lang === 'en';
   if (o.user_id) await P.linkChat(chat, o.user_id);
-  try { await tg('sendPhoto', Object.assign({ chat_id: chat, photo: BANNER, caption: t.hello(o), parse_mode: 'HTML' }, mainKb(o.lang))); }
-  catch (_) { await say(chat, t.hello(o), mainKb(o.lang)); }
+  let cur = null; if (o.user_id && o.kind !== 'new') { try { cur = (await sb(`subscriptions?select=*&user_id=eq.${o.user_id}`))[0]; } catch (_) {} }
+  const upWait = o.kind === 'upgrade' && o.status === 'started';
+  let cap = t.hello(o);
+  if (o.kind === 'renew' && P.isActive(cur)) cap += en ? `\n\n🔁 Renewal: the new period starts after ${P.fmtDate(cur.paid_until, 'en')}, nothing is lost.` : `\n\n🔁 Продовження: новий період почнеться після ${P.fmtDate(cur.paid_until, 'uk')}, нічого не згорить.`;
+  if (upWait) cap = en
+    ? `Hi! This is CODE ✦\n\nOrder <b>#${o.id}</b>: switch to <b>${P.planName(o, 'en')} · ${o.period === 'y' ? 'year' : 'month'}</b>${P.isActive(cur) ? `\nNow: ${cur.plan === 'pro' ? 'Pro' : 'Plus'} until ${P.fmtDate(cur.paid_until, 'en')}` : ''}\n\nWe’ll calculate the amount taking your current subscription into account and send the payment link here within ${s.hours || 12} hours (usually sooner).`
+    : `Вітаємо! Це CODE ✦\n\nЗаявка <b>#${o.id}</b>: перехід на <b>${P.planName(o, 'uk')} · ${o.period === 'y' ? 'рік' : 'місяць'}</b>${P.isActive(cur) ? `\nЗараз: ${cur.plan === 'pro' ? 'Pro' : 'Plus'} до ${P.fmtDate(cur.paid_until, 'uk')}` : ''}\n\nМи розрахуємо суму з урахуванням вашої поточної підписки й надішлемо сюди посилання на оплату протягом ${s.hours || 12} годин (зазвичай швидше).`;
+  try { await tg('sendPhoto', Object.assign({ chat_id: chat, photo: BANNER, caption: cap, parse_mode: 'HTML' }, mainKb(o.lang))); }
+  catch (_) { await say(chat, cap, mainKb(o.lang)); }
+  if (upWait) { if (first) await adminUpgrade(s, o, cur); return; }
   if (s.autoReq) o = await sendReq(s, o); else await say(chat, t.reqWait);
   if (first) await adminNew(s, o);
+}
+/* plan change while another plan is active: the admin decides the amount (Reply with a number, or the full-price button) */
+async function adminUpgrade(s, o, cur) {
+  const left = P.isActive(cur) ? Math.max(0, Math.ceil((new Date(cur.paid_until) - Date.now()) / 864e5)) : 0;
+  await toAdmins(s, a => say(a, `⬆️ <b>Зміна тарифу #${o.id}</b>\nКабінет: ${esc(o.email || '—')}\nЗараз: ${P.isActive(cur) ? `${cur.plan === 'pro' ? 'Pro' : 'Plus'} (${cur.period === 'y' ? 'річний' : 'місячний'}) до ${P.fmtDate(cur.paid_until, 'uk')}, лишилось ${left} дн.` : 'активної підписки немає'}\nХоче: <b>${P.planName(o, 'uk')} · ${o.period === 'y' ? 'рік' : 'місяць'}</b> (повна ціна ${P.PRICE[o.plan][o.period || 'm']} грн)\nTelegram: ${whoLine(o)}\n\n<b>Відповідайте (Reply) на це повідомлення сумою</b>, напр. <code>350</code> — бот надішле клієнту посилання на оплату цієї суми. Після оплати ${P.planName(o, 'uk')} почне діяти одразу, а невикористані дні поточного тарифу автоматично перерахуються за ціною (дату завжди можна виправити в адмінці).`, kb([[{ text: `💳 Повна ціна — ${P.PRICE[o.plan][o.period || 'm']} грн`, callback_data: 'q:' + o.id }], [{ text: '✖️ Скасувати заявку', callback_data: 'c:' + o.id }]])));
 }
 async function askEmail(o) {
   const t = M[o.lang === 'en' ? 'en' : 'uk'];
@@ -193,6 +210,13 @@ async function onMessage(s, m) {
     const src = (m.reply_to_message.text || m.reply_to_message.caption || '');
     const id = (/#([A-Z2-9]{6})\b/.exec(src) || [])[1], cid = (/🆔\s?(-?\d+)/.exec(src) || [])[1];
     const o = id ? await P.getOrder(id) : null, to = (o && o.tg_chat) || cid;
+    const amt = /^\s*(\d{1,6})(?:[.,]\d{1,2})?\s*(?:грн|uah|₴)?\s*$/i.exec(text);
+    if (o && amt && ['started', 'req_sent', 'need_email'].includes(o.status)) {
+      if (!o.tg_chat) return say(chat, 'Клієнт ще не відкрив бота.');
+      const x = await P.updOrder(o.id, { amount: parseInt(amt[1], 10), status: o.status === 'started' ? 'started' : o.status });
+      await sendReq(s, x);
+      return say(chat, `💳 Посилання на оплату ${x.amount} грн надіслано клієнту (#${o.id}).`);
+    }
     if (to) {
       if (m.photo) await tg('sendPhoto', { chat_id: to, photo: m.photo[m.photo.length - 1].file_id, caption: m.caption || '' });
       else if (m.document) await tg('sendDocument', { chat_id: to, document: m.document.file_id, caption: m.caption || '' });

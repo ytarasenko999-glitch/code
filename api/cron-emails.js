@@ -1,4 +1,4 @@
-/* CODE · daily email job (Vercel Cron, 10:00 Kyiv):
+/* CODE · daily reminders job (Vercel Cron, 10:00 Kyiv) — Telegram (api/_pay.js tgReminders) and emails:
    - 3 days before a paid plan ends → «закінчується» (two versions: auto-renew on / off)
    - the day after it ended without renewal → «підписка закінчилася»
    Each email goes once per subscription period (email_log). Needs SUPABASE_SERVICE_ROLE_KEY and RESEND_API_KEY. */
@@ -17,6 +17,8 @@ module.exports = async (req, res) => {
   const out = { checked: 0, sent: [], skipped: [], errors: [] };
   const done = code => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out)); };
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) { out.errors.push('unauthorized'); return done(401); }
+  /* Telegram reminders with a «Renew» button (needs TELEGRAM_BOT_TOKEN) — independent of the emails */
+  try { out.telegram = await require('./_pay.js').tgReminders(); } catch (e) { out.errors.push('telegram: ' + String(e.message || e).slice(0, 160)); }
   if (!SERVICE || !process.env.RESEND_API_KEY) { out.errors.push('not_configured: потрібні SUPABASE_SERVICE_ROLE_KEY і RESEND_API_KEY'); return done(200); }
   try {
     const tpls = merge(((await get('admin_settings?select=value&key=eq.emails'))[0] || {}).value || []);

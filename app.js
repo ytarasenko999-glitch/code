@@ -3826,6 +3826,8 @@ const PLAN_LIM=[['all','Матриця, сумісність, прогноз п�
 const limHTML=p=>`<dl class="pl-lim">${PLAN_LIM.map(([k,t])=>{ const v=k==='all'?_t("Без ліміту"):_t(p.lim[k]); return `<div class="${v==='—'?'no':''}"><dt>${_t(t)}</dt><dd${v.length>16?' class="lng"':''}>${v}</dd></div>`; }).join('')}</dl>`;
 let PLAN_PER='m';
 const uah=n=>_f("{0} грн",[String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')]);
+/* the person's active paid plan ('plus' | 'pro') or '' — renewals and plan changes are ordered through the same bot */
+const curPlan=()=>{ const sb=USER&&USER.sub; return sb&&(sb.plan==='plus'||sb.plan==='pro')&&sb.paid_until&&new Date(sb.paid_until)>new Date()?sb.plan:''; };
 function plansHTML(){
   const card=p=>{
     const yr=PLAN_PER==='y'&&p.y, price=p.id==='free'?uah(0):p.id==='pack'?uah(p.m):yr?uah(p.y):uah(p.m), per=_t(p.id==='free'?"назавжди":p.id==='pack'?"разово":yr?"на рік":"на місяць");
@@ -3835,31 +3837,37 @@ function plansHTML(){
       <p class="pl-d">${_t(p.d)}</p>
       <div class="pl-pr"><b>${price}</b><span>${per}</span></div><p class="pl-sub">${sub||'&nbsp;'}</p>
       ${limHTML(p)}<ul>${p.f.map(x=>`<li>${_t(x)}</li>`).join('')}</ul>${p.soon?`<p class="pl-soon">${_t(p.soon)}</p>`:''}
-      ${p.id==='free'?`<button class="btn ghost sm" type="button" disabled>${USER?_t("Ваш поточний тариф"):_t("Доступно після реєстрації")}</button>`:`<button class="btn ${p.id==='plus'?'go':'ghost'} sm" type="button" data-buy="${p.id}">${p.id==='pack'?_t("Купити пакет"):_t("Оформити")}</button>`}
+      ${p.id==='free'?`<button class="btn ghost sm" type="button" disabled>${!USER?_t("Доступно після реєстрації"):curPlan()?_t("Доступний завжди"):_t("Ваш поточний тариф")}</button>`:`<button class="btn ${(curPlan()?p.id===curPlan():p.id==='plus')?'go':'ghost'} sm" type="button" data-buy="${p.id}">${p.id==='pack'?_t("Купити пакет"):!curPlan()?_t("Оформити"):p.id===curPlan()?_t("Продовжити"):_f("Перейти на {0}",[p.n])}</button>`}
     </article>`;
   };
-  return `<div class="tf-h"><div><p class="pk">${_t("[ Тарифи ]")}</p><h3 id="tfT">${_t("Оберіть свій формат")}</h3><p class="tf-s">${_t("Ціни в гривнях. Оплата разова — продовжувати автоматично чи ні, вирішуєте ви.")}</p></div>
+  return `<div class="tf-h"><div><p class="pk">${_t("[ Тарифи ]")}</p><h3 id="tfT">${_t("Оберіть свій формат")}</h3><p class="tf-s">${_t("Ціни в гривнях. Оплата разова, без автоматичних списань — продовжуєте чи змінюєте тариф, коли зручно.")}</p></div>
     <div class="tf-per" role="tablist" aria-label="${_t("Період оплати")}"><button type="button" role="tab" aria-selected="${PLAN_PER==='m'}" data-per="m">${_t("Щомісяця")}</button><button type="button" role="tab" aria-selected="${PLAN_PER==='y'}" data-per="y">${_t("Щороку")} <em>−25%</em></button></div></div>
     <div class="tf-g">${PLANS.map(card).join('')}</div>
     <p class="tf-note">${_t("Один запит до ШІ — це одне трактування розкладу, одне уточнення до нього або одне питання до матриці. Розпізнавання розкладу з фото запит не витрачає. Персональний розбір і прогноз на 12 місяців мають окремий ліміт і запити не забирають; «Оновити розбір» створює новий розбір і рахується в цьому ліміті. Невикористані запити за місяць не переносяться, а пакет не згорає.")}</p>`;
 }
 function checkoutHTML(id){
   const p=PLANS.find(x=>x.id===id), yr=PLAN_PER==='y'&&p.y, price=p.id==='pack'?p.m:yr?p.y:p.m;
-  const em=USER&&USER.email?esc(USER.email):'';
-  const term=p.id==='pack'?_t("10 запитів до ШІ + 1 розбір матриці, без терміну дії"):yr?_t("12 місяців від дня підключення"):_t("30 днів від дня підключення");
+  const em=USER&&USER.email?esc(USER.email):'', cp=curPlan(), sb=USER&&USER.sub;
+  const mode=p.id==='pack'||!cp?'new':cp===p.id?'renew':'change';
+  const fmtL=d=>d.toLocaleDateString(LOC(),{day:'numeric',month:'long',year:'numeric'});
+  let term=p.id==='pack'?_t("10 запитів до ШІ + 1 розбір матриці, без терміну дії"):yr?_t("12 місяців від дня підключення"):_t("30 днів від дня підключення");
+  if(mode==='renew'){ const u=new Date(sb.paid_until); if(yr) u.setFullYear(u.getFullYear()+1); else u.setDate(u.getDate()+30); term=_f("до {0}",[fmtL(u)]); }
+  if(mode==='change') term=_t("одразу після оплати");
   const step=(n,h,t)=>`<li class="co-st"><span class="co-n">${n}</span><div><b>${h}</b><p>${t}</p></div></li>`;
-  return `<div class="tf-h"><div><p class="pk">${_t("[ Оформлення ]")}</p><h3 id="tfT">${_t(p.n)}${p.id==='pack'?'':yr?_t(" · рік"):_t(" · місяць")}</h3></div></div>
+  return `<div class="tf-h"><div><p class="pk">${_t("[ Оформлення ]")}</p><h3 id="tfT">${mode==='renew'?_t("Продовження")+' · ':mode==='change'?_t("Перехід на")+' ':''}${_t(p.n)}${p.id==='pack'?'':yr?_t(" · рік"):_t(" · місяць")}</h3></div></div>
     <div class="co" data-co="${id}">
-      <div class="co-row"><span>${_t("До сплати")}</span><b>${uah(price)}</b></div>
-      <div class="co-row"><span>${p.id==='pack'?_t("Що отримаєте"):_t("Доступ діятиме")}</span><b>${term}</b></div>
+      ${mode!=='new'?`<div class="co-row"><span>${_t("Зараз")}</span><b>${_f("{0} до {1}",[cp==='pro'?'Pro':'Plus',fmtL(new Date(sb.paid_until))])}</b></div>`:''}
+      <div class="co-row"><span>${_t("До сплати")}</span><b>${mode==='change'?_t("розрахуємо в боті"):uah(price)}</b></div>
+      <div class="co-row"><span>${p.id==='pack'?_t("Що отримаєте"):mode==='renew'?_t("Доступ продовжиться"):mode==='change'?_f("{0} почне діяти",[p.n]):_t("Доступ діятиме")}</span><b>${term}</b></div>
+      ${mode==='change'?`<p class="co-note">${_f("Невикористані дні {0} не пропадуть: ми врахуємо їх у сумі доплати й надішлемо посилання на оплату в Telegram-бот.",[cp==='pro'?'Pro':'Plus'])}</p>`:mode==='renew'?`<p class="co-note">${_t("Новий період почнеться одразу після поточного — нічого не згорить.")}</p>`:''}
       ${em?`<div class="co-row"><span>${_t("Кабінет")}</span><b class="co-em">${em}</b></div>`:''}
       <p class="co-k">${_t("Як проходить оплата")}</p>
       <ol class="co-steps">
-        ${step(1,_t("Надішліть заявку в Telegram-бот"),_t("Натисніть кнопку нижче — відкриється бот CODE з уже заповненою заявкою. Натисніть «Start» («Почати»), і бот одразу надішле реквізити та суму до сплати."))}
+        ${step(1,_t("Надішліть заявку в Telegram-бот"),mode==='change'?_t("Натисніть кнопку нижче — відкриється бот CODE з уже заповненою заявкою. Натисніть «Start» («Почати»): ми розрахуємо суму доплати й надішлемо посилання на оплату в бот."):_t("Натисніть кнопку нижче — відкриється бот CODE з уже заповненою заявкою. Натисніть «Start» («Почати»), і бот одразу надішле реквізити та суму до сплати."))}
         ${step(2,_t("Оплатіть і надішліть квитанцію"),_f("Оплатіть за реквізитами, надішліть у бот скріншот або PDF квитанції і підтвердіть email кабінету{0}.",[em?` <b>${em}</b>`:'']))}
         ${step(3,_t("Отримайте підтвердження"),`<span class="co-hrs">${_f("Протягом {0} годин",[12])}</span> ${_t("(зазвичай швидше) ми перевіримо оплату й підключимо тариф. Сповіщення прийде в Telegram і на email — з датою, до якої діє підписка.")}`)}
       </ol>
-      <p class="co-legal">${_t("Оплата разова, без автоматичних списань. Продовжити можна так само — через бота. Оформлюючи тариф, ви погоджуєтеся з <a href=\"/terms.html\" target=\"_blank\" rel=\"noopener\">умовами</a>.")}</p>
+      <p class="co-legal">${_t("Оплата разова, без автоматичних списань. Продовжити або змінити тариф можна так само — через бота. Оформлюючи тариф, ви погоджуєтеся з <a href=\"/terms.html\" target=\"_blank\" rel=\"noopener\">умовами</a>.")}</p>
       <p class="co-msg" id="coMsg" hidden></p>
       <div class="co-acts"><button class="btn ghost sm" type="button" data-tf="back">${_t("Назад")}</button><a class="btn go sm co-tg is-wait" id="coTg" href="#" target="_blank" rel="noopener" aria-disabled="true"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13 1.4 11.5c-1-.3-1-1 .2-1.5L20.5 2.8c.9-.3 1.6.2 1.4 1.5z"/></svg><span>${_t("Готуємо заявку…")}</span></a></div>
       <p class="co-help">${_t("Немає Telegram або щось не працює? Напишіть на")} <a class="mail-l" href="mailto:code.matrix.support@gmail.com?subject=CODE%20оплата" target="_blank" rel="noopener">code.matrix.support@gmail.com</a><span class="co-id"></span></p>
@@ -3941,7 +3949,6 @@ function subPane(){
         :`<button class="btn go aura" type="button" data-plans="renew">${_t("Продовжити Pro")}</button>`}</div></div>
     ${window.CODE_SB&&USER?(setTimeout(fillBalance,0),'<div class="sub-bal" id="subBal"><div class="bal-g"><div class="bal-skel"></div><div class="bal-skel"></div><div class="bal-skel"></div></div></div>'):''}</div>${window.CODE_SB&&USER?`<p class="sub-dnote">${_t("Розпізнавання фото — без витрати запитів, до 20 фото на день.")}</p>`:''}
     ${limHTML(cur).replace('class="pl-lim"','class="sub-f pl-lim"')}
-    <div class="sub-blk"><div class="sub-row"><div><b>${_t("Автопродовження")}</b><small>${active?(sb.auto_renew?_f("Увімкнене: {0} доступ продовжиться автоматично. Вимкнути можна будь-коли.",[dt]):_f("Вимкнене: після {0} доступ повернеться до безкоштовного тарифу, нічого не спишеться.",[dt])):_t("Вимкнене. З’явиться, коли ви оформите Plus або Pro, — і лише якщо ви самі його увімкнете.")}</small></div><label class="sw"><input type="checkbox" id="subAuto" aria-label="${_t("Автопродовження")}"${active&&sb.auto_renew?' checked':''}><i></i></label></div></div>
     ${window.CODE_SB&&USER?(setTimeout(fillTgLink,0),`<div class="sub-blk sub-tg" id="subTgB" hidden><div class="sub-row"><div><b>${_t("Telegram-бот CODE")}</b><small>${_t("Термін підписки, продовження, підвищення тарифу й сповіщення — у Telegram. Підключіть кабінет одним натисканням.")}</small></div><a class="btn ghost sm" id="subTg" href="#" target="_blank" rel="noopener">${_t("Підключити Telegram")}</a></div></div>`):''}
     <div class="sub-blk"><b>${_t("Історія оплат")}</b><p class="muted">${_t("Оплат ще не було.")}</p></div>
     <p class="muted sub-note">${_t("Оплата разова: доступ діє місяць або рік і нічого не списується без вашої згоди. Питання щодо оплат —")} <a class="mail-l" href="mailto:code.matrix.support@gmail.com?subject=CODE%20оплата" target="_blank" rel="noopener">code.matrix.support@gmail.com</a></p>`;

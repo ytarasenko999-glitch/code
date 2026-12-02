@@ -43,7 +43,7 @@ module.exports = async (req, res) => {
       if (P.TOKEN) { try { me = await P.tg('getMe'); } catch (e) { me = { error: e.message }; } try { wh = await P.tg('getWebhookInfo'); } catch (_) {} }
       try { await P.sb('pay_orders?select=id&limit=1'); } catch (e) { table = e.code !== 'no_table'; }
       try { await P.sb('tg_links?select=chat&limit=1'); } catch (e) { table = false; }
-      return json(res, 200, { token: !!P.TOKEN, service: !!P.SERVICE, resend: !!process.env.RESEND_API_KEY, table, me, webhook: wh ? { url: wh.url, ok: wh.url === WH, pending: wh.pending_update_count, error: wh.last_error_message || null } : null, adminCode: P.TOKEN ? P.ADMIN_CODE() : '', settings: { payLink: s.payLink, requisites: s.requisites, purpose: s.purpose, hours: s.hours, autoReq: s.autoReq !== false, admins: (s.admins || []).length, bot: s.bot } });
+      return json(res, 200, { token: !!P.TOKEN, service: !!P.SERVICE, resend: !!process.env.RESEND_API_KEY, table, me, webhook: wh ? { url: wh.url, ok: wh.url === WH, pending: wh.pending_update_count, error: wh.last_error_message || null } : null, adminCode: P.TOKEN ? P.ADMIN_CODE() : '', settings: { payLink: s.payLink, requisites: s.requisites, hours: s.hours, autoReq: s.autoReq !== false, admins: (s.admins || []).length, bot: s.bot } });
     }
     if (b.mode === 'setup') {
       const me = await P.tg('getMe');
@@ -56,7 +56,6 @@ module.exports = async (req, res) => {
       const patch = {};
       if (typeof b.requisites === 'string') patch.requisites = b.requisites.slice(0, 2000);
       if (typeof b.payLink === 'string') { const l = b.payLink.trim(); if (l && !/^https:\/\/[^\s]+$/.test(l)) return json(res, 400, { code: 'bad_link' }); patch.payLink = l.replace(/[?&]a=[\d.]+/, '').replace(/\?$/, ''); }
-      if (typeof b.purpose === 'string') patch.purpose = b.purpose.slice(0, 300);
       if (b.hours != null) patch.hours = Math.min(72, Math.max(1, parseInt(b.hours, 10) || 12));
       if (b.autoReq != null) patch.autoReq = !!b.autoReq;
       const v = await P.saveSettings(patch); return json(res, 200, { ok: true, settings: v });
@@ -76,6 +75,14 @@ module.exports = async (req, res) => {
       await P.updOrder(o.id, { status: b.cancel ? 'cancelled' : 'rejected', note: b.note || o.note || null });
       if (!b.cancel && o.tg_chat) await P.say(o.tg_chat, P.T(o.lang).rejected(o) + (b.note ? '\n\n' + P.esc(b.note) : '')).catch(() => {});
       return json(res, 200, { ok: true });
+    }
+    /* the admin sets the amount (plan change) and the bot sends the payment link */
+    if (b.mode === 'amount') {
+      if (!o || !o.tg_chat) return json(res, 400, { code: 'no_chat' });
+      const amount = parseInt(b.amount, 10); if (!(amount > 0 && amount < 1e6)) return json(res, 400, { code: 'bad_amount' });
+      const s = await P.settings(), x = await P.updOrder(o.id, { amount, status: o.status === 'started' || o.status === 'new' ? 'req_sent' : o.status }), url = P.payUrl(x, s), t = P.T(x.lang);
+      await P.say(x.tg_chat, t.req(x, s), url ? { reply_markup: { inline_keyboard: [[{ text: t.pay(x), url }]] } } : undefined);
+      return json(res, 200, { ok: true, order: x });
     }
     if (b.mode === 'send') {
       if (!o || !o.tg_chat) return json(res, 400, { code: 'no_chat' });

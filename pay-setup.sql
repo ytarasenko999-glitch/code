@@ -20,6 +20,8 @@ create table if not exists public.pay_orders (
   paid_until timestamptz,
   note text
 );
+-- new = перша підписка, renew = продовження того ж тарифу, upgrade = зміна тарифу (суму призначає адмін)
+alter table public.pay_orders add column if not exists kind text not null default 'new';
 create index if not exists pay_orders_chat on public.pay_orders(tg_chat, created_at desc);
 create index if not exists pay_orders_status on public.pay_orders(status, created_at desc);
 alter table public.pay_orders enable row level security;
